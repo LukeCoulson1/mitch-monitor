@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+bin/
+obj/
+*.user
+.vs/
+app/src-tauri/gen/
+app/src-tauri/resources/*.exe
+probe*.json
+
+# private notes, design work and references (kept locally, never published)
+HANDOFF.md
+docs/PLAN.md
+docs/reference/
+design/
