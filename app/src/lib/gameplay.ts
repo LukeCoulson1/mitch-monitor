@@ -5,8 +5,15 @@
 /** One tick's frames from the service: count, total ms, and a sparse log histogram [bin, count, ...]. */
 export interface FrameHist { n: number; s: number; b: number[] }
 
-/** p = playing, m = menu or lobby, l = loading (no or very few frames), a = away (alt-tabbed). */
-export type Phase = 'p' | 'm' | 'l' | 'a';
+/**
+ * p = playing, m = menu or lobby, l = loading (no or very few frames), a = away (alt-tabbed),
+ * q = probably a lobby: a stretch at the start or end with a clearly different frame rate, in a game where
+ * the cursor can't tell. It still counts as gameplay until it's clicked out in the recap.
+ */
+export type Phase = 'p' | 'm' | 'l' | 'a' | 'q';
+
+/** phases counted in the stats unless the user says otherwise */
+export const countedByDefault = (p: string) => p === 'p' || p === 'q';
 
 export interface TickSignal {
   t: number;
@@ -31,6 +38,13 @@ const PLAY_BLIP_MS = 10_000;
 const LOAD_BLIP_MS = 5_000;
 /** the cursor only tells menus from play in games that hide it while playing */
 const MIN_HIDDEN_MS = 60_000;
+/** a lobby/gameplay edge moves to a frame-rate step at most this many ticks away */
+const SNAP_TICKS = 6;
+/** a frame-rate step this big (either way) marks an edge */
+const STEP_RATIO = 1.2;
+/** for a probable lobby: frame rate differs this much from the rest, with a sharp step between */
+const LOBBY_RATIO = 1.3;
+const LOBBY_MIN_MS = 15_000;
 
 function durations(ticks: TickSignal[]): number[] {
   const d = ticks.map((x, i) => (i + 1 < ticks.length ? ticks[i + 1].t - x.t : NaN));
@@ -79,7 +93,84 @@ export function classify(ticks: TickSignal[]): Phase[] {
   smooth(ph, dur, 'l', LOAD_BLIP_MS, (a, b) => (a === 'p' && b === 'p' ? 'p' : null));
   smooth(ph, dur, 'm', MENU_BLIP_MS, (a, b) => (a === 'p' && b === 'p' ? 'p' : null));
   smooth(ph, dur, 'p', PLAY_BLIP_MS, (a, b) => (a === 'p' || b === 'p' ? null : a === 'm' || b === 'm' ? 'm' : null));
+  if (cursorTells) snapEdges(ph, ticks);
+  else markLobbies(ph, ticks, dur);
   return ph;
+}
+
+function median(xs: (number | null)[]): number | null {
+  const v = xs.filter((x): x is number => x != null && Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  return v.length ? v[v.length >> 1] : null;
+}
+
+/**
+ * How sharply the frame rate changes right at tick k: log ratio of the medians just before and after,
+ * averaged over window sizes 1..w so the exact tick of a step scores highest.
+ */
+function stepAt(fps: (number | null)[], k: number, w = 3): number {
+  let sum = 0;
+  for (let j = 1; j <= w; j++) {
+    const a = median(fps.slice(Math.max(0, k - j), k));
+    const b = median(fps.slice(k, k + j));
+    sum += a && b ? Math.abs(Math.log(a / b)) : 0;
+  }
+  return sum / w;
+}
+
+/**
+ * The cursor shows a menu but not always on the exact second the scene changes (a post-match scoreboard,
+ * a fade). Move each lobby/gameplay edge to a nearby frame-rate step, if there is a clear one.
+ */
+function snapEdges(ph: Phase[], ticks: TickSignal[]) {
+  const fps = ticks.map((x) => x.fps);
+  const minStep = Math.log(STEP_RATIO);
+  for (let i = 1; i < ph.length; i++) {
+    const a = ph[i - 1], b = ph[i];
+    if (!((a === 'p' && b === 'm') || (a === 'm' && b === 'p'))) continue;
+    let L = i - 1; while (L > 0 && ph[L - 1] === a) L--;
+    let R = i; while (R + 1 < ph.length && ph[R + 1] === b) R++;
+    let best = i, score = stepAt(fps, i);
+    for (let k = Math.max(L + 3, i - SNAP_TICKS); k <= Math.min(R - 2, i + SNAP_TICKS); k++) {
+      const sc = stepAt(fps, k);
+      if (sc > score + 1e-9) { score = sc; best = k; }
+    }
+    if (best === i || score < minStep) continue;
+    for (let k = Math.min(best, i); k < Math.max(best, i); k++) ph[k] = best < i ? b : a;
+    i = Math.max(best, i);
+  }
+}
+
+/**
+ * Games that always show the cursor (or none we can read): a stretch at the start or end whose frame rate
+ * is clearly different from the rest, with a sharp step between, is probably a lobby or menu.
+ */
+function markLobbies(ph: Phase[], ticks: TickSignal[], dur: number[]) {
+  const fps = ticks.map((x) => x.fps);
+  const n = ph.length;
+  const total = dur.reduce((a, b) => a + b, 0);
+  const minLog = Math.log(LOBBY_RATIO);
+  const cum = [0];
+  for (const d of dur) cum.push(cum[cum.length - 1] + d);
+  const timeTo = (k: number) => cum[k];
+  const consider = (edge: 'head' | 'tail') => {
+    // the sharpest frame-rate step in the allowed range (a slow drift has none)
+    let best = -1, score = 0;
+    for (let k = 5; k < n - 5; k++) {
+      const head = timeTo(k);
+      const part = edge === 'head' ? head : total - head;
+      if (part < LOBBY_MIN_MS || part > total * 0.5) continue;
+      const sc = stepAt(fps, k, 5);
+      if (sc > score) { score = sc; best = k; }
+    }
+    if (best < 0 || score < minLog * 0.8) return;
+    // and the two sides differ overall, not just for a moment
+    const a = median(fps.slice(0, best)), b = median(fps.slice(best));
+    if (!a || !b || Math.abs(Math.log(a / b)) < minLog) return;
+    const [from, to] = edge === 'head' ? [0, best] : [best, n];
+    for (let k = from; k < to; k++) if (ph[k] === 'p') ph[k] = 'q';
+  };
+  consider('head');
+  consider('tail');
 }
 
 /** Add histograms together. */
@@ -136,7 +227,7 @@ export function blockRanges(n: number, max: number): [number, number][] {
 
 /** The phase covering most of a block's time. */
 export function majority(ph: Phase[], dur: number[], from: number, to: number): Phase {
-  const w: Record<Phase, number> = { p: 0, m: 0, l: 0, a: 0 };
+  const w: Record<Phase, number> = { p: 0, m: 0, l: 0, a: 0, q: 0 };
   for (let i = from; i < to; i++) w[ph[i]] += dur[i] ?? 0;
   return (Object.keys(w) as Phase[]).reduce((a, b) => (w[b] > w[a] ? b : a), 'p');
 }
@@ -155,4 +246,4 @@ export function segments(phase: string, include: string, ms: number[]): { from: 
   return out;
 }
 
-export const PHASE_LABEL: Record<Phase, string> = { p: 'Gameplay', m: 'Menus & lobbies', l: 'Loading', a: 'Alt-tabbed' };
+export const PHASE_LABEL: Record<Phase, string> = { p: 'Gameplay', m: 'Menus & lobbies', l: 'Loading', a: 'Alt-tabbed', q: 'Probably a lobby' };

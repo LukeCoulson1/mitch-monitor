@@ -20,7 +20,7 @@
     { l: 'Ping', v: f(k.ping, 0), u: 'ms', c: 'var(--green)' },
     { l: 'GPU load', v: f(k.gpuLoad, 0), u: '%', c: 'var(--text)' },
   ]);
-  const paused = $derived(recorder.phase != null && recorder.phase !== 'p');
+  const paused = $derived(recorder.phase === 'm' || recorder.phase === 'l' || recorder.phase === 'a');
   const state = $derived(
     recorder.phase === 'm' ? 'In a menu or lobby' : recorder.phase === 'l' ? 'Loading' : recorder.phase === 'a' ? 'Alt-tabbed' : 'Now playing');
   const ft = $derived(monitor.ticks >= 0 ? monitor.series(k.frametime, 90) : []);

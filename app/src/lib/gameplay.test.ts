@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, fpsStats, mergeHist, blockRanges, segments, FH_BASE, FH_STEP, type FrameHist, type TickSignal } from './gameplay.ts';
+import { countedByDefault, classify, fpsStats, mergeHist, blockRanges, segments, FH_BASE, FH_STEP, type FrameHist, type TickSignal } from './gameplay.ts';
 
 const bin = (ms: number) => Math.round(Math.log(ms / FH_BASE) / Math.log(FH_STEP));
 
@@ -73,4 +73,41 @@ test('blocks line up with downsampling and segments group them', () => {
   assert.equal(r[9][1], 25);
   const seg = segments('mmppl', '00110', [1, 1, 1, 1, 1]);
   assert.deepEqual(seg.map((s) => [s.phase, s.on, s.from, s.to]), [['m', false, 0, 2], ['p', true, 2, 4], ['l', false, 4, 5]]);
+});
+
+test('a lobby edge snaps to the frame-rate step when the cursor lags behind it', () => {
+  // match ends at 300 (fps jumps to a 240 fps lobby) but the cursor only shows 4 s later
+  const ph = classify(seq([300, {}], [4, { fps: 240 }], [120, { cursor: true, fps: 240 }], [300, {}]));
+  assert.equal(str(ph.slice(296, 306)), 'pppp' + 'mmmmmm');
+  assert.equal(ph[299], 'p');
+  assert.equal(ph[300], 'm');
+});
+
+test('cursor-less games: a start with a clearly different frame rate is probably a lobby, still counted', () => {
+  const ph = classify(seq([90, { cursor: true, fps: 240 }], [700, { cursor: true }], [40, { cursor: true, fps: 60 }]));
+  assert.equal(str(ph.slice(0, 90)), 'q'.repeat(90));
+  assert.equal(ph[90], 'p');
+  assert.equal(str(ph.slice(790)), 'q'.repeat(40));
+  assert.ok(ph.every(countedByDefault));
+});
+
+test('a slow drift in frame rate is not a lobby', () => {
+  // 200 fps early game sliding to 90 fps late game, no sharp step
+  const t = Array.from({ length: 900 }, (_, i) => ({ t: i * 1000, fps: 200 - (110 * i) / 900, fg: true, cursor: true }));
+  assert.ok(classify(t).every((p) => p === 'p'));
+});
+
+test('noisy frame rates: lobby still found, and no false lobbies in a steady noisy session', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 - 0.5) * 2;
+  const noisy = (xs: TickSignal[]) => xs.map((x) => ({ ...x, fps: x.fps == null ? null : x.fps * (1 + rnd() * 0.12) + (rnd() > 0.97 ? -60 : 0) }));
+  const withLobby = classify(noisy(seq([120, { cursor: true, fps: 230 }], [900, { cursor: true }])));
+  const firstP = withLobby.indexOf('p');
+  assert.ok(Math.abs(firstP - 120) <= 2, `lobby edge at ${firstP}`);
+  for (let run = 0; run < 20; run++) {
+    const steady = classify(noisy(seq([1200, { cursor: true, fps: 140 }])));
+    assert.ok(steady.every((p) => p === 'p'), 'steady session marked as lobby');
+  }
+  const snapped = classify(noisy(seq([300, {}], [4, { fps: 240 }], [120, { cursor: true, fps: 240 }], [300, {}])));
+  assert.ok(Math.abs(snapped.indexOf('m') - 300) <= 1, `snapped to ${snapped.indexOf('m')}`);
 });
