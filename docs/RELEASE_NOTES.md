@@ -1,9 +1,13 @@
+**New in 0.1.3**
+- **Build your own cards.** Click **+ New card** on the Overview, then drag sensors into it from the list, or from any card. Drag rows to reorder them, drag one off a card to remove it, and double-click a label to rename it. Your cards keep their place when you rearrange the rest.
+- **FPS stats now count gameplay only.** Session average FPS, the 1% and 0.1% lows, and the recap averages leave out time in menus, lobbies, loading screens and alt-tab. The Now Playing strip shows when time isn't being counted. In a recap, the timeline under the FPS chart shows what was left out. Click any stretch to count it in or out.
+
 Mitch Monitor: a glass-style hardware monitor for Windows gamers.
 
 **Install:** run `MitchMonitor_x64-setup.exe` and accept the admin prompt. The installer is unsigned, so if Windows SmartScreen warns you, click *More info → Run anyway*. Once installed, the app checks for updates by itself.
 
 **Highlights**
-- Dense Overview with Now/Min/Max/Avg for every key sensor: CPU per-core clocks and temperatures, Vcore/SoC, FCLK/UCLK/MCLK, GPU hot spot and memory junction, DIMM temperatures, motherboard rails and fans, and drives. Drag cards to rearrange them.
+- Dense Overview with Now/Min/Max/Avg for every key sensor: CPU per-core clocks and temperatures, Vcore/SoC, FCLK/UCLK/MCLK, GPU hot spot and memory junction, DIMM temperatures, motherboard rails and fans, and drives. Drag cards to rearrange them, or build your own.
 - Automatic game sessions with FPS, 1% and 0.1% lows, frametime and display latency, plus a recap afterwards.
 - Mini widget, alerts, and ping/jitter/packet-loss readings.
 - Pure-black OLED-friendly look.

@@ -1,4 +1,5 @@
 import { buildLayout, defaultVisible, isBogus, type Layout } from './curate.ts';
+import type { FrameHist } from './gameplay.ts';
 import type { GameStatus, HardwareInfo, SensorInfo, ServiceMessage, Stat } from './types.ts';
 import { settings } from './settings.svelte.ts';
 
@@ -35,6 +36,12 @@ class MonitorStore {
   values = $state.raw<Record<string, number | null>>({});
   stats = $state.raw<Record<string, Stat>>({});
   game = $state.raw<GameStatus | null>(null);
+  /** this tick's frame histogram while a game is captured */
+  frames: FrameHist | null = null;
+  /** latest focus report for the watched game */
+  focus: { pid: number; fg: boolean; cursor: boolean | null; at: number } | null = null;
+  /** values computed in the app that replace the service's (gameplay-only session FPS and lows) */
+  overrides: Record<string, number | null> = {};
   t = $state(0);
   ticks = $state(0);
   sessionStart = $state(Date.now());
@@ -58,7 +65,11 @@ class MonitorStore {
         this.setInventory(msg.hardware);
         break;
       case 'tick':
+        this.frames = msg.fh ?? null;
         this.applyTick(msg.t, msg.v, msg.game);
+        break;
+      case 'focus':
+        this.focus = { pid: msg.pid, fg: msg.fg, cursor: msg.cursor, at: Date.now() };
         break;
     }
   }
@@ -87,6 +98,7 @@ class MonitorStore {
       const xs = d.inputs.map((id) => raw[id]).filter((x): x is number => x != null && Number.isFinite(x));
       v[d.info.id] = xs.length ? (d.op === 'max' ? Math.max(...xs) : xs.reduce((a, b) => a + b, 0) / xs.length) : null;
     }
+    for (const id in this.overrides) if (id in v) v[id] = this.overrides[id];
     for (const id in v) {
       const x = v[id];
       let h = this.history.get(id);

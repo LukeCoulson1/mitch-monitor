@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 struct AppState {
     pipe: pipe::PipeHandle,
@@ -172,9 +172,22 @@ fn save_widget_pos(app: &AppHandle, x: i32, y: i32) {
 fn start_game_watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut watching: Option<u32> = None;
+        let mut n: u64 = 0;
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            n += 1;
             let state = app.state::<AppState>();
+            let fg = game::foreground();
+            // once a second while a game is watched: is it in front, and is the cursor showing?
+            if let Some(pid) = watching {
+                let _ = app.emit(
+                    "mm-focus",
+                    json!({ "pid": pid, "fg": fg.as_ref().map(|f| f.pid == pid).unwrap_or(false), "cursor": game::cursor_visible() }),
+                );
+            }
+            if n % 2 != 0 {
+                continue;
+            }
             let rules = state.rules.lock().unwrap().clone();
             if !rules.enabled {
                 if watching.take().is_some() {
@@ -188,7 +201,7 @@ fn start_game_watch(app: AppHandle) {
                     state.pipe.send(json!({ "cmd": "unwatch" }).to_string());
                 }
             }
-            if let Some(fg) = game::foreground() {
+            if let Some(fg) = fg {
                 if Some(fg.pid) != watching && game::is_game(&fg, &rules) {
                     watching = Some(fg.pid);
                     let name = game::display_name(&fg);

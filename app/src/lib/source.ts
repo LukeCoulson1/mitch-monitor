@@ -53,6 +53,9 @@ export async function connect(onConnected?: () => void): Promise<void> {
       console.error('bad line', err);
     }
   });
+  await listen<{ pid: number; fg: boolean; cursor: boolean | null }>('mm-focus', (e) => {
+    monitor.handle({ type: 'focus', ...e.payload });
+  });
   await listen<{ connected: boolean; error: string | null }>('mm-status', (e) => {
     const was = monitor.connected;
     monitor.connected = e.payload.connected;

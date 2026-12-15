@@ -40,3 +40,10 @@ export function moveCard(cols: string[][], id: string, col: number, idx: number)
   out[c].splice(Math.max(0, Math.min(out[c].length, idx)), 0, id);
   return out;
 }
+
+/** Put a sensor at position `idx` (among the other rows) of a custom card, moving it if it's already there. */
+export function placeRow(rows: string[], id: string, idx: number): string[] {
+  const out = rows.filter((r) => r !== id);
+  out.splice(Math.max(0, Math.min(out.length, idx)), 0, id);
+  return out;
+}

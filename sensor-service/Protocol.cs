@@ -76,6 +76,7 @@ public static class Protocol
             w.WriteStartObject();
             w.WriteString("type", "tick");
             w.WriteNumber("t", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            game.WriteFrames(w);
             w.WriteStartObject("v");
             foreach (var (hw, _) in hardware)
                 foreach (var s in hw.Sensors)

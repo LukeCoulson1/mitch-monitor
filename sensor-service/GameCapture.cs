@@ -27,6 +27,13 @@ public sealed class GameCapture
     int _latN;
     long _lastTickTicks = Stopwatch.GetTimestamp();
 
+    // per-interval log histogram sent to the app with each tick ("fh"), so it can leave menus,
+    // loading screens and alt-tab time out of the session's average and lows afterwards.
+    // Bin b covers frame times around 0.5 ms * 1.01^b (1% wide).
+    public const double FhBase = 0.5, FhStep = 1.01;
+    const int FhBins = 1024;
+    readonly int[] _fh = new int[FhBins];
+
     // session accumulators
     readonly long[] _hist = new long[Bins];
     readonly double[] _histSum = new double[Bins];
@@ -119,6 +126,7 @@ public sealed class GameCapture
         _sessionFtSum = 0;
         _stutters = 0;
         _frames = 0; _ftSum = 0; _ftMax = 0; _latSum = 0; _latN = 0;
+        Array.Clear(_fh);
     }
 
     void ReadLoop(Process p)
@@ -183,6 +191,34 @@ public sealed class GameCapture
             _sessionFrames++;
             _sessionFtSum += ft;
             if (ft > 50) _stutters++;
+            _fh[FhBin(ft)]++;
+        }
+    }
+
+    public static int FhBin(double ft) =>
+        (int)Math.Clamp(Math.Round(Math.Log(ft / FhBase) / Math.Log(FhStep)), 0, FhBins - 1);
+
+    /// <summary>
+    /// This interval's frames: {"n": frames, "s": total ms, "b": [bin, count, ...]}. Must run before
+    /// <see cref="WriteValues"/>, which starts the next interval.
+    /// </summary>
+    public void WriteFrames(Utf8JsonWriter w)
+    {
+        lock (_gate)
+        {
+            if (_pm == null || _frames == 0) return;
+            w.WriteStartObject("fh");
+            w.WriteNumber("n", _frames);
+            w.WriteNumber("s", Math.Round(_ftSum, 2));
+            w.WriteStartArray("b");
+            for (var b = 0; b < FhBins; b++)
+            {
+                if (_fh[b] == 0) continue;
+                w.WriteNumberValue(b);
+                w.WriteNumberValue(_fh[b]);
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
         }
     }
 
@@ -248,6 +284,7 @@ public sealed class GameCapture
             Protocol.WriteValue(w, HwId + "/stutters", _sessionFrames > 0 ? _stutters : null);
 
             _frames = 0; _ftSum = 0; _ftMax = 0; _latSum = 0; _latN = 0;
+            Array.Clear(_fh);
         }
     }
 

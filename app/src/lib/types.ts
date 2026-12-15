@@ -1,5 +1,7 @@
 // Mirrors the NDJSON protocol written by sensor-service/Protocol.cs.
 
+import type { FrameHist } from './gameplay.ts';
+
 export interface SensorInfo {
   id: string;
   name: string;
@@ -29,7 +31,9 @@ export interface GameStatus {
 export type ServiceMessage =
   | { type: 'hello'; version: string; pawnio: boolean; admin: boolean; intervalMs: number }
   | { type: 'inventory'; hardware: HardwareInfo[] }
-  | { type: 'tick'; t: number; v: Record<string, number | null>; game: GameStatus | null };
+  | { type: 'tick'; t: number; v: Record<string, number | null>; game: GameStatus | null; fh?: FrameHist }
+  /** from the app shell (not the service): is the watched game in front, is the cursor showing */
+  | { type: 'focus'; pid: number; fg: boolean; cursor: boolean | null };
 
 export interface Stat {
   min: number;

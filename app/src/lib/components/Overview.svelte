@@ -4,9 +4,12 @@
   import { duration } from '../format.ts';
   import { warningCount } from '../colors.ts';
   import { send } from '../source.ts';
+  import { recorder } from '../sessions.svelte.ts';
   import PanelCard from './PanelCard.svelte';
   import NowPlaying from './NowPlaying.svelte';
   import Chart from './Chart.svelte';
+  import SensorPicker from './SensorPicker.svelte';
+  import { cards } from '../customcards.svelte.ts';
   import { flip } from 'svelte/animate';
   import { applySaved, moveCard, pack } from '../cardlayout.ts';
   import type { Panel } from '../curate.ts';
@@ -38,19 +41,29 @@
   const est = (p: Panel) =>
     70 + p.groups.reduce((n, g) => n + 30 + g.rows.length * 25, 0) + (p.cores ? Math.ceil(p.cores.length / (p.cores.length > 8 ? 6 : 4)) * 64 : 0) + (p.ring ? 30 : 0);
 
+  // your own cards, as panels
+  const customPanels = $derived.by(() => {
+    void monitor.layout;
+    return Object.fromEntries(cards.list.map((c) => [c.id, cards.panel(c)])) as Record<string, Panel>;
+  });
+  const panelOf = (id: string): Panel | undefined => customPanels[id] ?? monitor.layout?.panels[id];
+
   // Card ids per column: the user's dragged order for this column count, else the default.
   const baseIds = $derived.by(() => {
     const l = monitor.layout;
     if (!l) return [] as string[][];
-    const all = l.columns.flat().filter((id) => l.panels[id]);
+    const custom = cards.list.map((c) => c.id);
+    const all = [...custom, ...l.columns.flat().filter((id) => l.panels[id])];
     let fallback: string[][];
     if (ncols === 3) fallback = l.columns.map((c) => c.filter((id) => l.panels[id]));
     else {
       // CPU and GPU first, then the rest in the curated order
       const rank = (id: string) => (id.includes('cpu') ? 0 : id.includes('gpu') ? 1 : 2);
-      const order = [...all].sort((a, b) => rank(a) - rank(b));
+      const order = all.filter((id) => !custom.includes(id)).sort((a, b) => rank(a) - rank(b));
       fallback = pack(order, ncols, (id) => est(l.panels[id]), GAP);
     }
+    // your own cards start at the top of the first column
+    fallback[0] = [...custom, ...(fallback[0] ?? [])];
     return applySaved(settings.v.cardLayouts?.[String(ncols)], all, fallback, ncols);
   });
 
@@ -66,7 +79,7 @@
     const l = monitor.layout;
     if (!l) return [];
     const keep = (p: Panel | undefined): p is Panel => !!p && (!types || p.groups.some((g) => g.rows.some((r) => types.includes(r.sensor.type))));
-    const cols = shownIds.map((col) => col.map((id) => l.panels[id]).filter(keep));
+    const cols = shownIds.map((col) => col.map((id) => panelOf(id)).filter(keep));
     return lens === 'overview' ? cols : cols.filter((c) => c.length);
   });
 
@@ -92,6 +105,7 @@
 
   function grab(e: PointerEvent, id: string) {
     if (!canDrag || e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, a')) return;
+    if (cards.editing && (e.target as HTMLElement).closest('[data-row]')) return;
     const card = e.currentTarget as HTMLElement;
     const sx = e.clientX, sy = e.clientY;
     const scroller = card.closest('main') as HTMLElement | null;
@@ -149,7 +163,12 @@
     window.addEventListener('keydown', key);
   }
 
-  const dragPanel = $derived(drag ? monitor.layout?.panels[drag.id] : undefined);
+  const dragPanel = $derived(drag ? panelOf(drag.id) : undefined);
+
+  function newCard() {
+    lens = 'overview';
+    cards.create();
+  }
 
   const k = $derived(monitor.layout?.key ?? {});
   const s = (id: string | undefined) => (monitor.ticks >= 0 ? monitor.series(id, 180) : []);
@@ -157,10 +176,11 @@
   function reset() {
     monitor.resetStats();
     send({ cmd: 'resetGame' });
+    recorder.resetLive();
   }
 </script>
 
-<div class="overview">
+<div class="overview" class:picking={!!cards.editing}>
   <div class="top">
     <div class="hello">
       <h1>{greeting}</h1>
@@ -179,6 +199,7 @@
       <span class="live"><span class="ld" class:off={!monitor.connected}></span>{monitor.connected ? `Live · ${settings.v.intervalMs / 1000} s` : 'Offline'}</span>
       <span class="num timer" title="Time since min/max/avg were last reset">Session {elapsed}</span>
       <button class="btn" onclick={reset}>Reset min/max</button>
+      <button class="btn" onclick={newCard} title="Build your own card from any sensors">+ New card</button>
     </div>
   </div>
 
@@ -209,7 +230,7 @@
             {#if drag?.id === p.id}
               <div class="slot" style="height:{drag.h}px"></div>
             {:else}
-              <PanelCard panel={p} {types} showCores={lens === 'overview' || lens === 'clocks'} />
+              <PanelCard panel={p} {types} showCores={lens === 'overview' || lens === 'clocks'} custom={cards.byId(p.id)} />
             {/if}
           </div>
         {/each}
@@ -218,13 +239,16 @@
   </div>
   {#if drag && dragPanel}
     <div class="ghost" style="left:{drag.x - drag.offX}px; top:{drag.y - drag.offY}px; width:{drag.w}px">
-      <PanelCard panel={dragPanel} {types} showCores={true} />
+      <PanelCard panel={dragPanel} {types} showCores={true} custom={cards.byId(dragPanel.id)} />
     </div>
   {/if}
+  <SensorPicker />
 </div>
 
 <style>
   .overview { display: flex; flex-direction: column; gap: 14px; }
+  .overview.picking { margin-right: 344px; }
+  @media (max-width: 900px) { .overview.picking { margin-right: 0; } }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .hello { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
