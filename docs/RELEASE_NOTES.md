@@ -1,6 +1,6 @@
 **New in 0.1.3**
 - **Build your own cards.** Click **+ New card** on the Overview, then drag sensors into it from the list, or from any card. Drag rows to reorder them, drag one off a card to remove it, and double-click a label to rename it. Your cards keep their place when you rearrange the rest.
-- **FPS stats now count gameplay only.** Session average FPS, the 1% and 0.1% lows, and the recap averages leave out time in menus, lobbies, loading screens and alt-tab. The Now Playing strip shows when time isn't being counted. In a recap, the timeline under the FPS chart shows what was left out. Click any stretch to count it in or out.
+- **FPS stats now count gameplay only.** Session average FPS, the 1% and 0.1% lows, and the recap averages leave out time in menus, lobbies, loading screens and alt-tab. The Now Playing strip shows when time isn't being counted. In a recap, the timeline under the FPS chart shows what was left out. Click any stretch to count it in or out. In games that always show the mouse cursor, a stretch at the start or end with a clearly different frame rate is marked in yellow as "probably a lobby". It stays counted until you click it out.
 
 Mitch Monitor: a glass-style hardware monitor for Windows gamers.
 

@@ -2,7 +2,7 @@
   import { setIncluded, type SessionData } from '../sessions.svelte.ts';
   import { settings } from '../settings.svelte.ts';
   import { longDuration } from '../format.ts';
-  import { segments, PHASE_LABEL, type Phase } from '../gameplay.ts';
+  import { segments, countedByDefault, PHASE_LABEL, type Phase } from '../gameplay.ts';
   import Chart from './Chart.svelte';
 
   let { data, onback, onchange }: { data: SessionData; onback: () => void; onchange?: (d: SessionData) => void } = $props();
@@ -12,9 +12,10 @@
   const segs = $derived(gp ? segments(gp.phase, gp.include, gp.ms) : []);
   const totalMs = $derived(gp ? gp.ms.reduce((a, b) => a + b, 0) : 0);
   const leftOut = $derived(gp ? totalMs - (data.summary.playMs ?? totalMs) : 0);
-  const PHASE_COLOR: Record<Phase, string> = { p: 'var(--cyan)', m: 'rgba(255,255,255,.34)', l: 'rgba(255,255,255,.16)', a: 'rgba(255,255,255,.10)' };
+  const PHASE_COLOR: Record<Phase, string> = { p: 'var(--cyan)', q: 'rgba(255,214,10,.75)', m: 'rgba(255,255,255,.34)', l: 'rgba(255,255,255,.16)', a: 'rgba(255,255,255,.10)' };
   const bands = $derived(segs.filter((g) => !g.on).map((g) => ({ from: g.from, to: g.to, color: 'rgba(255,255,255,.05)' })));
-  const edited = $derived(!!gp && [...gp.phase].some((p, i) => (p === 'p') !== (gp.include[i] === '1')));
+  const edited = $derived(!!gp && [...gp.phase].some((p, i) => countedByDefault(p) !== (gp.include[i] === '1')));
+  const maybeLobby = $derived(segs.filter((g) => g.phase === 'q' && g.on).reduce((a, g) => a + g.ms, 0));
   let busy = $state(false);
   async function toggle(from: number, to: number, on: boolean) {
     if (busy) return;
@@ -27,7 +28,7 @@
     try {
       let d = data;
       for (const g of segs) {
-        const want = g.phase === 'p';
+        const want = countedByDefault(g.phase);
         if (g.on !== want) d = await setIncluded(d, g.from, g.to, want);
       }
       onchange?.(d);
@@ -101,6 +102,7 @@
       <p class="gpnote">
         {#if leftOut > 0}FPS, lows and averages count gameplay only. {longDuration(leftOut)} of menus, lobbies, loading and alt-tab time is left out (shaded).
         {:else}All of this session counted as gameplay.{/if}
+        {#if maybeLobby > 0}<span class="maybe">{longDuration(maybeLobby)} looks like a lobby (yellow): its frame rate is clearly different from the rest. It's still counted, so click it to leave it out.</span>{/if}
         Click a stretch below to count it or leave it out.
         {#if edited}<button class="link" onclick={resetDetection} disabled={busy}>Back to automatic</button>{/if}
       </p>
@@ -122,7 +124,7 @@
         </div>
       </div>
       <div class="legend lbl">
-        {#each (['p', 'm', 'l', 'a'] as Phase[]).filter((p) => gp.phase.includes(p)) as p}
+        {#each (['p', 'q', 'm', 'l', 'a'] as Phase[]).filter((p) => gp.phase.includes(p)) as p}
           <span><i style="background:{PHASE_COLOR[p]}"></i>{PHASE_LABEL[p]}</span>
         {/each}
         <span><i class="hatch"></i>Left out of the stats</span>
@@ -177,6 +179,7 @@
   .cht { font-size: 15px; font-weight: 600; }
   .cr { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
   .dim { color: var(--dim); }
+  .maybe { color: var(--yellow); }
   .gpnote { margin: -2px 0 10px; font-size: 12.5px; color: var(--dim); }
   .link { border: 0; background: none; color: var(--cyan); cursor: pointer; font: inherit; padding: 0 0 0 4px; }
   .timeline { display: flex; gap: 8px; margin-top: 8px; }

@@ -5,7 +5,7 @@ import { invokeSafe, inTauri } from './source.ts';
 import { limitsFor } from './curate.ts';
 import { notify } from './alerts.ts';
 import type { KeySensors } from './curate.ts';
-import { blockRanges, classify, fpsStats, majority, mergeHist, tickDurations, type FrameHist, type FpsStats, type Phase, type TickSignal } from './gameplay.ts';
+import { blockRanges, countedByDefault, classify, fpsStats, majority, mergeHist, tickDurations, type FrameHist, type FpsStats, type Phase, type TickSignal } from './gameplay.ts';
 
 export const SERIES = ['fps', 'frametime', 'latency', 'cpuTemp', 'gpuHot', 'gpuTemp', 'gpuMem', 'cpuPower', 'gpuPower', 'cpuClock', 'gpuClock', 'cpuLoad', 'gpuLoad', 'cpuVcore', 'ping'] as const;
 export type SeriesKey = (typeof SERIES)[number];
@@ -41,9 +41,9 @@ export interface GameplayData {
   b: number[][];
   /** block length in ms */
   ms: number[];
-  /** detected phase per block (p/m/l/a) */
+  /** detected phase per block (p/m/l/a/q) */
   phase: string;
-  /** counted in the stats per block (1/0); starts as phase === 'p' */
+  /** counted in the stats per block (1/0); starts as gameplay or probable lobby (p/q) */
   include: string;
 }
 
@@ -124,7 +124,7 @@ class Recorder {
     let ms = 0;
     const hs: FrameHist[] = [];
     for (let i = this.liveFrom; i < ph.length; i++) {
-      if (ph[i] !== 'p') continue;
+      if (!countedByDefault(ph[i])) continue;
       ms += dur[i];
       if (this.fh[i]) hs.push(this.fh[i]!);
     }
@@ -210,7 +210,7 @@ class Recorder {
       gp.ms.push(dur.slice(from, to).reduce((x, y) => x + y, 0));
       const p = majority(ph, dur, from, to);
       gp.phase += p;
-      gp.include += p === 'p' ? '1' : '0';
+      gp.include += countedByDefault(p) ? '1' : '0';
     }
     if (!gp.include.includes('1')) gp.include = '1'.repeat(gp.phase.length);
     const hasFrames = gp.n.some((x) => x > 0);
