@@ -1,7 +1,7 @@
 <script lang="ts">
   import { monitor } from '../store.svelte.ts';
   import { duration } from '../format.ts';
-  import { prettyGame } from '../sessions.svelte.ts';
+  import { prettyGame, recorder } from '../sessions.svelte.ts';
   import Spark from './Spark.svelte';
 
   const k = $derived(monitor.layout?.key ?? {});
@@ -20,14 +20,19 @@
     { l: 'Ping', v: f(k.ping, 0), u: 'ms', c: 'var(--green)' },
     { l: 'GPU load', v: f(k.gpuLoad, 0), u: '%', c: 'var(--text)' },
   ]);
+  const paused = $derived(recorder.phase != null && recorder.phase !== 'p');
+  const state = $derived(
+    recorder.phase === 'm' ? 'In a menu or lobby' : recorder.phase === 'l' ? 'Loading' : recorder.phase === 'a' ? 'Alt-tabbed' : 'Now playing');
   const ft = $derived(monitor.ticks >= 0 ? monitor.series(k.frametime, 90) : []);
 </script>
 
 {#if live && g}
   <section class="glass strip" aria-label="Now playing">
     <div class="who">
-      <span class="dot"></span>
-      <div><div class="lbl">Now playing · {duration(Date.now() - g.since)}</div><div class="game">{prettyGame(g.name)}</div></div>
+      <span class="dot" class:paused></span>
+      <div title="Session average and 1% / 0.1% lows count gameplay only. Menus, lobbies, loading screens and alt-tab time are left out.">
+        <div class="lbl">{state} · {duration(Date.now() - g.since)}{#if paused} · <span class="np">not counted</span>{/if}</div>
+        <div class="game">{prettyGame(g.name)}</div></div>
     </div>
     {#each items as it}
       <div><div class="lbl">{it.l}</div><div class="num v" style="color:{it.c}">{it.v}{#if it.u}<span class="u"> {it.u}</span>{/if}</div></div>
@@ -46,6 +51,8 @@
   .idle { justify-content: space-between; padding: 12px 18px; }
   .who { display: flex; align-items: center; gap: 10px; min-width: 170px; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px var(--red); animation: pulse 2s ease-in-out infinite; }
+  .dot.paused { background: var(--faint); box-shadow: none; animation: none; }
+  .np { color: var(--yellow); }
   @keyframes pulse { 50% { opacity: 0.45; } }
   .game { font-weight: 600; font-size: 15px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v { font-size: 22px; }

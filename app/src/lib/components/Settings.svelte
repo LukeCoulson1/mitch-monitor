@@ -63,7 +63,7 @@
         <select value={String(settings.v.intervalMs)} onchange={(e) => setInterval_(Number((e.currentTarget as HTMLSelectElement).value))}>
           <option value="500">0.5 seconds</option><option value="1000">1 second</option><option value="2000">2 seconds</option>
         </select></label>
-      <div class="row"><span>Card layout <span class="hint">drag cards on the Overview to rearrange them</span></span>
+      <div class="row"><span>Card layout <span class="hint">drag cards on the Overview to rearrange them. Your own cards are kept</span></span>
         <button class="btn" disabled={!Object.keys(settings.v.cardLayouts ?? {}).length} onclick={() => settings.update((v) => (v.cardLayouts = {}))}>Reset to default</button></div>
       <label class="row"><span>Compact rows</span><input type="checkbox" bind:checked={settings.v.compact} onchange={() => settings.save()} /></label>
     </section>

@@ -1,10 +1,38 @@
 <script lang="ts">
-  import type { SessionData } from '../sessions.svelte.ts';
+  import { setIncluded, type SessionData } from '../sessions.svelte.ts';
   import { settings } from '../settings.svelte.ts';
   import { longDuration } from '../format.ts';
+  import { segments, PHASE_LABEL, type Phase } from '../gameplay.ts';
   import Chart from './Chart.svelte';
 
-  let { data, onback }: { data: SessionData; onback: () => void } = $props();
+  let { data, onback, onchange }: { data: SessionData; onback: () => void; onchange?: (d: SessionData) => void } = $props();
+
+  // ---------- gameplay vs menus ----------
+  const gp = $derived(data.gameplay);
+  const segs = $derived(gp ? segments(gp.phase, gp.include, gp.ms) : []);
+  const totalMs = $derived(gp ? gp.ms.reduce((a, b) => a + b, 0) : 0);
+  const leftOut = $derived(gp ? totalMs - (data.summary.playMs ?? totalMs) : 0);
+  const PHASE_COLOR: Record<Phase, string> = { p: 'var(--cyan)', m: 'rgba(255,255,255,.34)', l: 'rgba(255,255,255,.16)', a: 'rgba(255,255,255,.10)' };
+  const bands = $derived(segs.filter((g) => !g.on).map((g) => ({ from: g.from, to: g.to, color: 'rgba(255,255,255,.05)' })));
+  const edited = $derived(!!gp && [...gp.phase].some((p, i) => (p === 'p') !== (gp.include[i] === '1')));
+  let busy = $state(false);
+  async function toggle(from: number, to: number, on: boolean) {
+    if (busy) return;
+    busy = true;
+    try { onchange?.(await setIncluded(data, from, to, on)); } finally { busy = false; }
+  }
+  async function resetDetection() {
+    if (!gp || busy) return;
+    busy = true;
+    try {
+      let d = data;
+      for (const g of segs) {
+        const want = g.phase === 'p';
+        if (g.on !== want) d = await setIncluded(d, g.from, g.to, want);
+      }
+      onchange?.(d);
+    } finally { busy = false; }
+  }
   const s = $derived(data.summary);
   const st = $derived(data.stats);
   const T = $derived(settings.v.tempUnit);
@@ -15,9 +43,11 @@
     const a = s.start, b = s.end;
     return [0, 0.25, 0.5, 0.75, 1].map((f) => time(a + (b - a) * f));
   });
-  const stutterFrames = $derived((data.series.fps ?? []).map((f) => (f != null && f < (s.avgFps ?? 0) * 0.6 ? f : null)));
+  const stutterFrames = $derived((data.series.fps ?? []).map((f, i) =>
+    (f != null && f < (s.avgFps ?? 0) * 0.6 && (!gp || gp.include[i] === '1') ? f : null)));
 
   const kpis = $derived([
+    ...(gp ? [{ l: 'Gameplay', v: longDuration(s.playMs ?? 0), c: 'var(--cyan)' }] : []),
     { l: 'Average FPS', v: n(s.avgFps), c: '#fff' },
     { l: '1% low', v: n(s.low1), c: 'var(--yellow)' },
     { l: '0.1% low', v: n(s.low01), c: 'var(--yellow)' },
@@ -67,10 +97,37 @@
 
   <section class="glass chart">
     <div class="ct">FPS across the session</div>
-    <Chart height={200} {xLabels} series={[
+    {#if gp}
+      <p class="gpnote">
+        {#if leftOut > 0}FPS, lows and averages count gameplay only. {longDuration(leftOut)} of menus, lobbies, loading and alt-tab time is left out (shaded).
+        {:else}All of this session counted as gameplay.{/if}
+        Click a stretch below to count it or leave it out.
+        {#if edited}<button class="link" onclick={resetDetection} disabled={busy}>Back to automatic</button>{/if}
+      </p>
+    {/if}
+    <Chart height={200} {xLabels} {bands} series={[
       { label: 'FPS', color: 'var(--cyan)', data: data.series.fps ?? [] },
       { label: 'Stutter', color: 'var(--red)', data: stutterFrames },
     ]} />
+    {#if gp}
+      <div class="timeline" role="group" aria-label="Session timeline: gameplay and left-out stretches">
+        <span class="tlpad"></span>
+        <div class="tl">
+          {#each segs as g}
+            <button class="seg" class:off={!g.on} style="flex:{g.to - g.from} 1 0; --c:{PHASE_COLOR[g.phase]}" disabled={busy}
+              onclick={() => toggle(g.from, g.to, !g.on)}
+              title="{PHASE_LABEL[g.phase]} · {longDuration(g.ms)} · {g.on ? 'counted. Click to leave it out' : 'left out. Click to count it as gameplay'}"
+              aria-label="{PHASE_LABEL[g.phase]}, {longDuration(g.ms)}, {g.on ? 'counted' : 'left out'}" aria-pressed={g.on}></button>
+          {/each}
+        </div>
+      </div>
+      <div class="legend lbl">
+        {#each (['p', 'm', 'l', 'a'] as Phase[]).filter((p) => gp.phase.includes(p)) as p}
+          <span><i style="background:{PHASE_COLOR[p]}"></i>{PHASE_LABEL[p]}</span>
+        {/each}
+        <span><i class="hatch"></i>Left out of the stats</span>
+      </div>
+    {/if}
   </section>
 
   <section class="glass chart two">
@@ -120,5 +177,17 @@
   .cht { font-size: 15px; font-weight: 600; }
   .cr { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
   .dim { color: var(--dim); }
+  .gpnote { margin: -2px 0 10px; font-size: 12.5px; color: var(--dim); }
+  .link { border: 0; background: none; color: var(--cyan); cursor: pointer; font: inherit; padding: 0 0 0 4px; }
+  .timeline { display: flex; gap: 8px; margin-top: 8px; }
+  .tlpad { min-width: 34px; }
+  .tl { flex: 1; display: flex; gap: 2px; height: 16px; min-width: 0; }
+  .seg { min-width: 3px; border: 0; padding: 0; border-radius: 4px; background: var(--c); cursor: pointer; opacity: 0.9; }
+  .seg:hover { opacity: 1; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
+  .seg.off { background: repeating-linear-gradient(135deg, var(--c) 0 4px, transparent 4px 8px); box-shadow: inset 0 0 0 1px var(--c); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0 42px; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend i { width: 12px; height: 8px; border-radius: 3px; display: inline-block; }
+  .legend .hatch { background: repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.4); }
   .vl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

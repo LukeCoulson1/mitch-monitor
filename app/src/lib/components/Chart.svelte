@@ -1,8 +1,12 @@
 <script lang="ts">
   // Multi-series line chart with a y axis, used for recaps and the FPS / Latency lenses.
   interface Series { label: string; color: string; data: (number | null)[]; dashed?: boolean }
-  let { series, height = 200, unit = '', xLabels = [], min, max }:
-    { series: Series[]; height?: number; unit?: string; xLabels?: string[]; min?: number; max?: number } = $props();
+  /** shaded stretches behind the lines, in data-point indices [from, to) */
+  interface Band { from: number; to: number; color: string }
+  let { series, height = 200, unit = '', xLabels = [], min, max, bands = [] }:
+    { series: Series[]; height?: number; unit?: string; xLabels?: string[]; min?: number; max?: number; bands?: Band[] } = $props();
+  const npts = $derived(Math.max(1, ...series.map((s) => s.data.length)));
+  const bx = (i: number) => (npts > 1 ? (Math.min(i, npts - 1) / (npts - 1)) * 1000 : 0);
 
   const scale = $derived.by(() => {
     const all = series.flatMap((s) => s.data).filter((x): x is number => x != null && Number.isFinite(x));
@@ -46,6 +50,9 @@
   <div class="plot">
     <svg viewBox="0 0 1000 200" preserveAspectRatio="none" style="width:100%;height:{height}px" role="img"
       aria-label={series.map((s) => s.label).join(', ')}>
+      {#each bands as b}
+        <rect x={bx(b.from)} width={Math.max(2, bx(b.to) - bx(b.from))} y="0" height="200" fill={b.color} />
+      {/each}
       {#each scale.ticks as t}
         {@const y = 200 - ((t - scale.lo) / (scale.hi - scale.lo)) * 200}
         <line x1="0" x2="1000" y1={y} y2={y} stroke="rgba(255,255,255,.07)" vector-effect="non-scaling-stroke" />

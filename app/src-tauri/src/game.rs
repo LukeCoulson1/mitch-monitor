@@ -86,6 +86,20 @@ mod imp {
         }
     }
 
+    /// Is the system mouse cursor visible right now? Most 3D games hide it during play and show
+    /// it in menus and lobbies, which is how sessions tell gameplay from menu time.
+    pub fn cursor_visible() -> Option<bool> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorInfo, CURSORINFO, CURSOR_SHOWING};
+        unsafe {
+            let mut ci: CURSORINFO = std::mem::zeroed();
+            ci.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
+            if GetCursorInfo(&mut ci) == 0 {
+                return None;
+            }
+            Some(ci.flags & CURSOR_SHOWING != 0 && !ci.hCursor.is_null())
+        }
+    }
+
     pub fn exe_name(pid: u32) -> Option<String> {
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
@@ -119,10 +133,14 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{alive, foreground};
+pub use imp::{alive, cursor_visible, foreground};
 
 #[cfg(not(windows))]
 pub fn foreground() -> Option<Foreground> {
+    None
+}
+#[cfg(not(windows))]
+pub fn cursor_visible() -> Option<bool> {
     None
 }
 #[cfg(not(windows))]

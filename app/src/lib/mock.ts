@@ -2,6 +2,7 @@
 // A sample AMD gaming PC, using LibreHardwareMonitor 0.9.6 sensor names.
 
 import type { GameStatus, HardwareInfo, SensorInfo, ServiceMessage } from './types.ts';
+import { FH_BASE, FH_STEP, type FrameHist } from './gameplay.ts';
 
 type Gen = (t: number, gaming: number) => number | null;
 
@@ -28,6 +29,26 @@ function hw(id: string, kind: string, name: string, parent: string | null, senso
 }
 
 const rank = [1, 3, 1, 5, 2, 4, 6, 7];
+
+/** The demo game spends 40 s of every 150 s in a lobby (cursor showing, menu frame rate). */
+const inMenu = (t: number) => (t + 40) % 150 > 110;
+
+/** A believable second of frames around `fps`, as the service's log histogram. */
+function framesFor(fps: number, menu: boolean): FrameHist {
+  const n = Math.max(1, Math.round(fps));
+  const bins = new Map<number, number>();
+  let s = 0;
+  for (let i = 0; i < n; i++) {
+    let ft = (1000 / fps) * (1 + noise(0.07));
+    if (menu ? i === 0 && Math.random() < 0.4 : Math.random() < 0.004) ft *= menu ? 9 : 2.2;
+    s += ft;
+    const b = Math.round(Math.log(ft / FH_BASE) / Math.log(FH_STEP));
+    bins.set(b, (bins.get(b) ?? 0) + 1);
+  }
+  const b: number[] = [];
+  for (const [k, c] of [...bins].sort((x, y) => x[0] - y[0])) b.push(k, c);
+  return { n, s: Math.round(s * 100) / 100, b };
+}
 
 function buildRig() {
   const cpu = hw('/amdcpu/0', 'Cpu', 'AMD Ryzen 7 9850X3D', null, [
@@ -132,7 +153,7 @@ function buildRig() {
   sys.info.sensors = sysSensors.map(({ gen, ...s }) => { void gen; return s; });
 
   const game = hw('/mm/game', 'Game', 'Game', null, []);
-  const fps = (t: number, g: number) => (g > 0.5 ? 141 + wave(t, 23) * 6 + noise(5) - (Math.random() < 0.01 ? 60 : 0) : null);
+  const fps = (t: number, g: number) => (g > 0.5 ? (inMenu(t) ? 238 + noise(2) : 141 + wave(t, 23) * 6 + noise(5) - (Math.random() < 0.01 ? 60 : 0)) : null);
   const gameSensors: MockSensor[] = [
     { id: '/mm/game/fps', name: 'FPS', type: 'Fps', unit: 'FPS', index: 0, gen: fps },
     { id: '/mm/game/frametime', name: 'Frametime', type: 'Latency', unit: 'ms', index: 1, gen: (t, g) => { const f = fps(t, g); return f ? 1000 / f : null; } },
@@ -170,7 +191,9 @@ export function startMock(onMessage: (m: ServiceMessage) => void, opts: { gaming
       const x = s.gen(t, g);
       v[s.id] = x == null ? null : Math.round(x * 1000) / 1000;
     }
-    onMessage({ type: 'tick', t: Date.now(), v, game: gaming ? game : null });
+    const f = v['/mm/game/fps'];
+    if (gaming) onMessage({ type: 'focus', pid: game.pid, fg: true, cursor: inMenu(t) });
+    onMessage({ type: 'tick', t: Date.now(), v, game: gaming ? game : null, fh: gaming && f ? framesFor(f, inMenu(t)) : undefined });
   };
   tick();
   const h = setInterval(tick, 1000);

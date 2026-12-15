@@ -33,7 +33,7 @@
 </script>
 
 {#if open}
-  <Recap data={open} onback={() => (open = null)} />
+  <Recap data={open} onback={() => (open = null)} onchange={(d) => { open = d; void refresh(); }} />
 {:else}
   <div class="page">
     <div>

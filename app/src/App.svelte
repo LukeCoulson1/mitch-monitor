@@ -36,6 +36,8 @@
       send({ cmd: 'interval', ms: settings.v.intervalMs });
       send({ cmd: 'pingHost', host: settings.v.pingHost });
     });
+    // the widget tracks gameplay too, so its 1% low matches the main window
+    if (isWidget) recorder.start({ save: false });
     if (!isWidget) {
       recorder.start();
       startAlerts();

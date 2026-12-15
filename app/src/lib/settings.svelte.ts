@@ -2,6 +2,14 @@ import type { TempUnit } from './format.ts';
 
 export type WidgetItem = 'fps' | 'low1' | 'cpuTemp' | 'gpuHot' | 'gpuTemp' | 'gpuPower' | 'cpuPower' | 'ping' | 'frametime' | 'latency';
 
+/** A card built by the user: sensor ids in order, optional renamed labels. */
+export interface CustomCard {
+  id: string;
+  title: string;
+  rows: string[];
+  names?: Record<string, string>;
+}
+
 export interface Settings {
   tempUnit: TempUnit;
   intervalMs: number;
@@ -13,6 +21,7 @@ export interface Settings {
   compact: boolean;
   /** Overview card order chosen by dragging, per column count ("1" | "2" | "3") -> columns of panel ids */
   cardLayouts: Record<string, string[][]>;
+  customCards: CustomCard[];
   widget: { enabled: boolean; clickThrough: boolean; style: 'pill' | 'card'; items: WidgetItem[] };
   gameDetection: boolean;
   /** extra process names (lower case, e.g. "game.exe") to always treat as games */
@@ -32,6 +41,7 @@ const defaults: Settings = {
   closeToTray: true,
   compact: true,
   cardLayouts: {},
+  customCards: [],
   widget: { enabled: false, clickThrough: false, style: 'pill', items: ['fps', 'low1', 'cpuTemp', 'gpuHot', 'gpuPower', 'ping'] },
   gameDetection: true,
   gameAllow: [],
