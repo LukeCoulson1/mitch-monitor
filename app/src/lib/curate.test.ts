@@ -25,7 +25,7 @@ test("AMD demo rig: CPU, GPU and the key sensors are found", () => {
   const cpu = Object.values(L.panels).find((p) => p.title.includes('9850X3D'))!;
   assert.equal(cpu.cores?.length, 8, 'eight core tiles');
   const rows = cpu.groups.flatMap((g) => g.rows.map((r) => r.label));
-  for (const want of ['FCLK', 'UCLK', 'VDDCR_VDD', 'VDDCR_SOC']) assert.ok(rows.includes(want), `CPU row ${want}`);
+  for (const want of ['FCLK', 'UCLK', 'Vcore']) assert.ok(rows.includes(want), `CPU row ${want}`);
   assert.equal(L.columns.length, 3);
 });
 
@@ -57,6 +57,28 @@ test('bogus SuperIO readings are ignored', () => {
 test('labels are friendly', () => {
   const inv = mockInventory();
   const cpu = inv.find((h) => h.kind === 'Cpu')!;
-  const vdd = cpu.sensors.find((s) => s.name === 'Core (SVI2 TFN)' && s.type === 'Voltage')!;
+  const vdd = { id: 'x', name: 'Core (SVI2 TFN)', type: 'Voltage', unit: 'V', index: 0 };
   assert.equal(prettyLabel(cpu, vdd), 'VDDCR_VDD');
+});
+
+test('Ryzen 7000/9000: Vcore comes from the motherboard sensor chip and leads the CPU voltages', () => {
+  const inv = mockInventory();
+  const board = inv.find((h) => h.kind === 'SuperIO')!.sensors.find((s) => s.name === 'Vcore')!;
+  const L = buildLayout(inv, defaultVisible);
+  assert.equal(L.key.cpuVcore, board.id);
+  const cpu = Object.values(L.panels).find((p) => p.title.includes('9850X3D'))!;
+  const volts = cpu.groups.find((g) => g.name === 'Voltages')!;
+  assert.equal(volts.rows[0].id, board.id);
+  assert.equal(volts.rows[0].label, 'Vcore');
+});
+
+test('Intel: the CPU reports its own Vcore, so the board one is not borrowed', () => {
+  const L = buildLayout(intel, defaultVisible);
+  const cpuHw = intel.find((h) => h.kind === 'Cpu')!;
+  const own = cpuHw.sensors.find((s) => s.type === 'Voltage' && s.name === 'CPU Core')!;
+  assert.equal(L.key.cpuVcore, own.id);
+  const cpu = Object.values(L.panels).find((p) => p.title.includes('14900KS'))!;
+  const ids = cpu.groups.flatMap((g) => g.rows.map((r) => r.id));
+  assert.ok(ids.includes(own.id));
+  assert.ok(!ids.some((id) => !id.startsWith(cpuHw.id)), 'no rows from other hardware');
 });

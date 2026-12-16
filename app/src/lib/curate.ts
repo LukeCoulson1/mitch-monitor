@@ -96,6 +96,20 @@ export function isIntegratedGpu(h: HardwareInfo): boolean {
   return /^AMD Radeon\(TM\)( \d+M?)? Graphics$|Radeon Graphics$|UHD Graphics|Iris|Intel\(R\) Graphics|Arc\(TM\) Graphics/i.test(h.name);
 }
 
+/** Names motherboard sensor chips (via LHM) give the CPU core voltage. Not "Vcore SoC", "Vcore Misc" etc. */
+const BOARD_VCORE = /^(V ?core|CPU Core|CPU VCORE|VCORE Voltage)$/i;
+
+/** The CPU core voltage read by the motherboard's sensor chip, if the board exposes one. */
+function boardVcore(inv: HardwareInfo[]): { hw: HardwareInfo; sensor: SensorInfo } | undefined {
+  const boards = new Set(inv.filter((h) => h.kind === 'Motherboard').map((h) => h.id));
+  for (const hw of inv) {
+    if (!(boards.has(hw.id) || (hw.parent && boards.has(hw.parent)))) continue;
+    const sensor = hw.sensors.find((s) => s.type === 'Voltage' && BOARD_VCORE.test(s.name));
+    if (sensor) return { hw, sensor };
+  }
+  return undefined;
+}
+
 const find = (h: HardwareInfo | undefined, type: string, re: RegExp) =>
   h?.sensors.find((s) => s.type === type && re.test(s.name));
 
@@ -146,6 +160,8 @@ export function prettyLabel(h: HardwareInfo, s: SensorInfo): string {
       if (/^Core \(SVI\d TFN\)$/.test(n)) return 'VDDCR_VDD';
       if (/^SoC \(SVI\d TFN\)$/.test(n)) return 'VDDCR_SOC';
       if (n === 'CPU Core') return 'Vcore';
+      if (n === 'VDDCR') return 'VDDCR_VDD';
+      if (n === 'VDDCR SoC') return 'VDDCR_SOC';
     }
     if (s.type === 'Clock') {
       if (n === 'Fabric') return 'FCLK';
@@ -315,10 +331,21 @@ export function buildLayout(inv: HardwareInfo[], visible: (h: HardwareInfo, s: S
 
     const extra = [avgClock, hottest, maxVid].filter((x): x is SensorInfo => !!x && x.id.includes('/derived/'));
     const rows = [...vis(cpu), ...extra.filter((x) => visible(cpu, x))].map((s) => rowOf(cpu, s));
+
+    // Vcore. LHM reads it from the CPU on Zen 1-3 and Intel. On Ryzen 7000/9000 it doesn't (the SVI readout
+    // is disabled), so borrow the motherboard sensor chip's Vcore and show it in the CPU card too.
+    let vcore = find(cpu, 'Voltage', /^Core \(SVI\d TFN\)$/) ?? find(cpu, 'Voltage', /^CPU Core$/) ?? find(cpu, 'Voltage', /^VDDCR$/);
+    if (!vcore) {
+      const board = boardVcore(inv);
+      if (board) {
+        vcore = board.sensor;
+        if (visible(board.hw, board.sensor)) rows.unshift({ id: vcore.id, label: 'Vcore', sensor: vcore });
+      }
+    }
     const tempRows = sortByPriority(rows.filter((r) => r.sensor.type === 'Temperature'),
       [/Tctl\/Tdie/, /^Core \(Tdie\)/, /CCDs Average/, /CCDs Max/, /^CCD\d/, /^CPU Package/, /^Core Max|Hottest/, /^Core Average/, /^SoC/]);
     const voltRows = sortByPriority(rows.filter((r) => r.sensor.type === 'Voltage' || r.sensor.type === 'Current'),
-      [/^Core \(SVI/, /^SoC \(SVI/, /^CPU Core$/, /VID/, /TDC/, /EDC/]);
+      [/^Core \(SVI/, /^SoC \(SVI/, /^CPU Core$/, /^VDDCR$/, /^VDDCR SoC$/, BOARD_VCORE, /VID/, /TDC/, /EDC/]);
     const cpRows = sortByPriority(rows.filter((r) => ['Power', 'Clock', 'Load'].includes(r.sensor.type)),
       [/Package/, /Cores$/, /^SoC$/, /Cores \(Average/, /Core clocks/, /^Fabric$/, /^Uncore$/, /^Memory$/, /CPU Total/]);
 
@@ -347,7 +374,7 @@ export function buildLayout(inv: HardwareInfo[], visible: (h: HardwareInfo, s: S
     if (!key.cpuTemp) {
       Object.assign(key, {
         cpuName: p.title, cpuTemp: temp?.id, cpuLoad: load?.id, cpuPower: power?.id, cpuClock: avgClock?.id,
-        cpuVcore: (find(cpu, 'Voltage', /^Core \(SVI\d TFN\)$/) ?? find(cpu, 'Voltage', /^CPU Core$/))?.id,
+        cpuVcore: vcore?.id,
       });
     }
   }
