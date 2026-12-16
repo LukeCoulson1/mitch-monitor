@@ -56,8 +56,7 @@ function buildRig() {
     ['Temperature', 'CCD1 (Tdie)', (t, g) => mix(42, 62, g) + wave(t, 40) * 2 + noise(0.8)],
     ['Temperature', 'CCDs Average (Tdie)', (t, g) => mix(42, 61, g) + wave(t, 40) * 2 + noise(0.5)],
     ...Array.from({ length: 8 }, (_, i) => ['Temperature', `Core #${i + 1}`, (t: number, g: number) => mix(40, 58 - rank[i], g) + noise(1.5)] as [string, string, Gen]),
-    ['Voltage', 'Core (SVI2 TFN)', (_t, g) => mix(1.01, 1.30, g) + noise(0.01)],
-    ['Voltage', 'SoC (SVI2 TFN)', () => 1.239 + noise(0.001)],
+    // LHM doesn't read SVI core/SoC voltage on Ryzen 7000/9000; Vcore comes from the board's sensor chip.
     ...Array.from({ length: 8 }, (_, i) => ['Voltage', `Core #${i + 1} VID`, (_t: number, g: number) => mix(0.9, 1.316, g) + noise(0.02)] as [string, string, Gen]),
     ['Current', 'TDC', (_t, g) => mix(18, 62, g) + noise(3)],
     ['Current', 'EDC', (_t, g) => mix(40, 118, g) + noise(6)],

@@ -1,3 +1,6 @@
+**New in 0.1.4**
+- **Vcore now shows on Ryzen 7000/9000.** These CPUs don't report their own core voltage to the sensor library, so the CPU card was missing Vcore. It now shows the motherboard's Vcore reading at the top of the CPU card's Voltages (and in the Voltages view), and session recaps track its min/max.
+
 **New in 0.1.3**
 - **Build your own cards.** Click **+ New card** on the Overview, then drag sensors into it from the list, or from any card. Drag rows to reorder them, drag one off a card to remove it, and double-click a label to rename it. Your cards keep their place when you rearrange the rest.
 - **FPS stats now count gameplay only.** Session average FPS, the 1% and 0.1% lows, and the recap averages leave out time in menus, lobbies, loading screens and alt-tab. The Now Playing strip shows when time isn't being counted. In a recap, the timeline under the FPS chart shows what was left out. Click any stretch to count it in or out. In games that always show the mouse cursor, a stretch at the start or end with a clearly different frame rate is marked in yellow as "probably a lobby". It stays counted until you click it out.

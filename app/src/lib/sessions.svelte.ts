@@ -423,8 +423,7 @@ export function demoSession(): SessionData {
     t, series, stats,
     health: { nearLimitSec: 0, nearLimitWhat: '', wheaDelta: 0, gpuBoundPct: 96, pingAvg: 15 },
     voltages: [
-      { label: 'Ryzen 7 9850X3D · VDDCR_VDD (SVI TFN)', min: 1.005, max: 1.338 },
-      { label: 'Ryzen 7 9850X3D · VDDCR_SOC (SVI TFN)', min: 1.236, max: 1.24 },
+      { label: 'Ryzen 7 9850X3D · Vcore', min: 0.992, max: 1.326 },
       { label: 'Motherboard · CPU VDDIO / MC', min: 1.296, max: 1.296 },
     ],
     gameplay,
