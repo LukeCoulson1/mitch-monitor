@@ -5,7 +5,7 @@
   import { segments, countedByDefault, PHASE_LABEL, type Phase } from '../gameplay.ts';
   import Chart from './Chart.svelte';
 
-  let { data, onback, onchange, oncompare }: { data: SessionData; onback: () => void; onchange?: (d: SessionData) => void; oncompare?: () => void } = $props();
+  let { data, onback, onchange, oncompare, onsave, notice }: { data: SessionData; onback: () => void; onchange?: (d: SessionData) => void; oncompare?: () => void; onsave?: () => void; notice?: string } = $props();
 
   // ---------- gameplay vs menus ----------
   const gp = $derived(data.gameplay);
@@ -90,10 +90,12 @@
       <p class="verdict">{s.verdict}</p>
     </div>
     <span class="topbtns">
+      {#if onsave}<button class="btn" onclick={onsave}>Save to file…</button>{/if}
       {#if oncompare}<button class="btn" onclick={oncompare}>Compare with…</button>{/if}
       <button class="btn" onclick={onback}>All sessions</button>
     </span>
   </div>
+  {#if notice}<div class="glass notice">{notice}</div>{/if}
 
   <section class="glass kpis">
     {#each kpis as k}<div><div class="lbl">{k.l}</div><div class="num kv" style="color:{k.c}">{k.v}</div></div>{/each}
@@ -197,4 +199,5 @@
   .legend .hatch { background: repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.4); }
   .vl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbtns { display: flex; gap: 8px; flex-shrink: 0; }
+  .notice { border-radius: 14px; padding: 10px 16px; font-size: 13px; color: var(--dim); word-break: break-word; }
 </style>

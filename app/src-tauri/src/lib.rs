@@ -49,11 +49,47 @@ fn check_id(id: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn save_session(app: AppHandle, id: String, summary: String, data: String) -> Result<(), String> {
+fn save_session(app: AppHandle, id: String, summary: String, data: String) -> Result<bool, String> {
     check_id(&id)?;
     let d = sessions_dir(&app)?;
     write_atomic(&d.join(format!("{id}.json")), &data)?;
-    write_atomic(&d.join(format!("{id}.summary")), &summary)
+    write_atomic(&d.join(format!("{id}.summary")), &summary)?;
+    Ok(true)
+}
+
+/// Save sessions to a file Mitch picks (USB stick, cloud drive...). Returns the path, or None if he cancelled.
+/// Async so the Save dialog doesn't block the main thread.
+#[tauri::command]
+async fn export_sessions(app: AppHandle, window: tauri::Window, ids: Vec<String>, file_name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let d = sessions_dir(&app)?;
+    let mut sessions = Vec::new();
+    for id in &ids {
+        check_id(id)?;
+        let text = std::fs::read_to_string(d.join(format!("{id}.json"))).unwrap_or_default();
+        // skip a damaged file rather than writing a file that can't be read back
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+            sessions.push(v);
+        }
+    }
+    if sessions.is_empty() {
+        return Err("Those sessions couldn't be read.".into());
+    }
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Save game sessions")
+        .set_file_name(&file_name)
+        .add_filter("Mitch Monitor sessions", &["mmsession"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let body = json!({ "format": "mitch-monitor-sessions", "version": 1, "sessions": sessions }).to_string();
+    std::fs::write(&path, body).map_err(|e| e.to_string())?;
+    Ok(Some(path.display().to_string()))
 }
 
 /// Write to a temp file, then rename over the target: a crash mid-save leaves the old file, not half a file.
@@ -259,6 +295,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .setup(|app| {
             let handle = app.handle().clone();
@@ -312,6 +349,7 @@ pub fn run() {
             snapshot,
             send_command,
             save_session,
+            export_sessions,
             list_sessions,
             load_session,
             delete_session,
