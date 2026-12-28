@@ -11,12 +11,16 @@ namespace MitchMonitor.SensorService;
 /// LibreHardwareMonitor reads SMART on every Update(), which for an HDD means a disk command
 /// every tick: the drive never spins down and the heads never park (audible on many drives).
 /// HDDs are only read when something else is already using them (their I/O counters moved),
-/// and then at most once a minute. SSD/NVMe reads are throttled to every few seconds.
+/// and then at most once a minute. SSD/NVMe drives are left to LHM (it refreshes SMART every
+/// 10th update and skips drives that report being asleep).
+/// LHM 0.9.7 names drives by transport ("/ahci/0", "/nvme/1"), not "/hdd/", so spinning drives are
+/// found with the seek-penalty query, which Windows answers without touching the disk.
 /// </summary>
 static class DiskGuard
 {
     static readonly TimeSpan HddMinInterval = TimeSpan.FromSeconds(60);
     static readonly Dictionary<string, HddState> Hdds = new();
+    static readonly HashSet<string> NotHdd = new();
 
     sealed class HddState
     {
@@ -25,18 +29,23 @@ static class DiskGuard
         public DateTime LastRead = DateTime.UtcNow; // Computer.Open() just read it
     }
 
-    public static void Configure() => StorageDevice.ThrottleInterval = TimeSpan.FromSeconds(3);
+    public static void Configure() => StorageDevice.SmartUpdateCycleCount = 10;
 
     /// <summary>False when this hardware's Update() should be skipped this tick.</summary>
     public static bool ShouldUpdate(IHardware hw)
     {
         if (hw.HardwareType != HardwareType.Storage) return true;
         var id = hw.Identifier.ToString();
-        if (!id.StartsWith("/hdd/", StringComparison.Ordinal)) return true;
+        if (NotHdd.Contains(id)) return true;
 
         if (!Hdds.TryGetValue(id, out var st))
         {
-            st = new HddState { DriveNumbers = FindDriveNumbers(hw.Name) };
+            // "/ahci/0" -> PhysicalDrive0 (LHM 0.9.7 uses the device number); else look it up by model
+            var last = id[(id.LastIndexOf('/') + 1)..];
+            int[] drives = int.TryParse(last, out var n) && !id.StartsWith("/hdd/", StringComparison.Ordinal) ? [n] : FindDriveNumbers(hw.Name);
+            bool spinning = id.StartsWith("/hdd/", StringComparison.Ordinal) || (drives.Length > 0 && drives.All(IsSpinning));
+            if (!spinning) { NotHdd.Add(id); return true; }
+            st = new HddState { DriveNumbers = drives };
             Hdds[id] = st;
             Log.Info($"HDD {hw.Name}: physical drive(s) [{string.Join(",", st.DriveNumbers)}], polled only while in use");
         }
@@ -82,6 +91,31 @@ static class DiskGuard
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool DeviceIoControl(SafeFileHandle h, uint code, IntPtr inBuf, uint inSize, byte[] outBuf, uint outSize, out uint returned, IntPtr overlapped);
+
+    // ---- spinning or not (IOCTL_STORAGE_QUERY_PROPERTY, StorageDeviceSeekPenaltyProperty) ----
+
+    const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+    const int StorageDeviceSeekPenaltyProperty = 7;
+
+    /// <summary>True if Windows says the drive has a seek penalty (a hard disk). Unknown counts as not spinning.</summary>
+    static bool IsSpinning(int drive)
+    {
+        using var h = CreateFile($@"\\.\PhysicalDrive{drive}", 0, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+        if (h.IsInvalid) return false;
+        // STORAGE_PROPERTY_QUERY { PropertyId, QueryType = PropertyStandardQuery, AdditionalParameters[1] }
+        var query = new byte[12];
+        BitConverter.GetBytes(StorageDeviceSeekPenaltyProperty).CopyTo(query, 0);
+        var inBuf = Marshal.AllocHGlobal(query.Length);
+        try
+        {
+            Marshal.Copy(query, 0, inBuf, query.Length);
+            // DEVICE_SEEK_PENALTY_DESCRIPTOR { Version, Size, BOOLEAN IncursSeekPenalty }
+            var outBuf = new byte[12];
+            if (!DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, inBuf, (uint)query.Length, outBuf, (uint)outBuf.Length, out var got, IntPtr.Zero) || got < 9) return false;
+            return outBuf[8] != 0;
+        }
+        finally { Marshal.FreeHGlobal(inBuf); }
+    }
 
     /// <summary>Sum of read+write request counts across the drives, or -1 if unavailable.</summary>
     static long IoCount(int[] drives)

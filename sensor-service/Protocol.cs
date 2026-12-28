@@ -31,6 +31,43 @@ public static class Protocol
         _ => "",
     };
 
+    /// <summary>
+    /// The type, unit and value factor sent to the app. LHM 0.9.7 reports every Data/SmallData sensor in
+    /// bytes; the protocol keeps the 0.9.6 units: storage in GB (10^9), GPU memory in MB (2^20, as
+    /// SmallData), everything else (RAM, DIMM capacity) in GB (2^30).
+    /// </summary>
+    public static (string Type, string Unit, double Factor) Scale(IHardware hw, ISensor s)
+    {
+        if (s.SensorType != SensorType.Data) return (s.SensorType.ToString(), Unit(s.SensorType), 1);
+        if (hw.HardwareType == HardwareType.Storage) return ("Data", "GB", 1e-9);
+        if (hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
+            return ("SmallData", "MB", 1.0 / (1 << 20));
+        return ("Data", "GB", 1.0 / (1 << 30));
+    }
+
+    /// <summary>
+    /// Sensor id sent to the app, unique across the inventory. LHM 0.9.6 gave two RTX 50 sensors the same
+    /// identifier; repeats get "~2", "~3" so the app's lists and the tick values stay one-to-one.
+    /// Rebuilt with every inventory; ticks use the latest map.
+    /// </summary>
+    static volatile Dictionary<ISensor, string> _ids = new(ReferenceEqualityComparer.Instance);
+
+    static string IdOf(ISensor s) => _ids.TryGetValue(s, out var id) ? id : s.Identifier.ToString();
+
+    static void BuildIds(List<(IHardware Hw, string? Parent)> hardware)
+    {
+        var map = new Dictionary<ISensor, string>(ReferenceEqualityComparer.Instance);
+        var seen = new HashSet<string>();
+        foreach (var (hw, _) in hardware)
+            foreach (var s in hw.Sensors)
+            {
+                var id = s.Identifier.ToString();
+                for (int n = 2; !seen.Add(id); n++) id = $"{s.Identifier}~{n}";
+                map[s] = id;
+            }
+        _ids = map;
+    }
+
     public static string Inventory(List<(IHardware Hw, string? Parent)> hardware, SystemExtras extras, GameCapture game)
     {
         using var ms = new MemoryStream();
@@ -38,6 +75,7 @@ public static class Protocol
         {
             w.WriteStartObject();
             w.WriteString("type", "inventory");
+            BuildIds(hardware);
             w.WriteStartArray("hardware");
             foreach (var (hw, parent) in hardware)
             {
@@ -49,11 +87,12 @@ public static class Protocol
                 w.WriteStartArray("sensors");
                 foreach (var s in hw.Sensors)
                 {
+                    var (type, unit, _) = Scale(hw, s);
                     w.WriteStartObject();
-                    w.WriteString("id", s.Identifier.ToString());
+                    w.WriteString("id", IdOf(s));
                     w.WriteString("name", s.Name);
-                    w.WriteString("type", s.SensorType.ToString());
-                    w.WriteString("unit", Unit(s.SensorType));
+                    w.WriteString("type", type);
+                    w.WriteString("unit", unit);
                     w.WriteNumber("index", s.Index);
                     w.WriteEndObject();
                 }
@@ -80,7 +119,10 @@ public static class Protocol
             w.WriteStartObject("v");
             foreach (var (hw, _) in hardware)
                 foreach (var s in hw.Sensors)
-                    WriteValue(w, s.Identifier.ToString(), s.Value);
+                {
+                    var f = Scale(hw, s).Factor;
+                    WriteValue(w, IdOf(s), f == 1 ? s.Value : s.Value * f);
+                }
             extras.WriteValues(w);
             game.WriteValues(w);
             w.WriteEndObject();

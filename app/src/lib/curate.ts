@@ -127,6 +127,8 @@ export function defaultVisible(h: HardwareInfo, s: SensorInfo): boolean {
     if (h.id === '/vram') return false;
     if (s.type === 'Data') return /Memory Used/.test(n);
     if (s.type === 'Load') return /^Memory$/.test(n);
+    // DDR5 PMIC (LHM 0.9.7): rails VDD/VDDQ/VPP on the Overview; input and LDO outputs on the Sensors page
+    if (s.type === 'Voltage' && /^(VIN|1\.8V VOut|1\.0V VOut)/.test(n)) return false;
     return s.type === 'Temperature' || s.type === 'Voltage';
   }
   if (h.kind === 'Cpu') {
@@ -141,6 +143,8 @@ export function defaultVisible(h: HardwareInfo, s: SensorInfo): boolean {
     if (s.type === 'Load') return /^GPU Core$/.test(n);
     if (s.type === 'SmallData') return /^GPU Memory Used$|D3D Dedicated Memory Used/.test(n) && !/D3D/.test(n);
     if (s.type === 'Data') return false;
+    // RTX 50 (LHM 0.9.7): the hottest zone is "GPU Hot Spot"; the 6 zones and 16 memory chips stay on the Sensors page
+    if (s.type === 'Temperature' && /^GPU (Hot Spot|Memory) #\d+$/.test(n)) return false;
     return ['Temperature', 'Clock', 'Power', 'Fan', 'Voltage'].includes(s.type);
   }
   if (h.kind === 'Storage') {
@@ -212,6 +216,9 @@ export function prettyLabel(h: HardwareInfo, s: SensorInfo): string {
   if (h.kind === 'Memory') {
     if (s.type === 'Temperature' && /^DIMM #\d+$/.test(n)) return 'SPD hub temperature';
     if (s.type === 'Data' && n === 'Memory Used') return 'Memory used';
+    if (s.type === 'Voltage' && /^VDD \(SWA\)/.test(n)) return 'VDD (PMIC)';
+    if (s.type === 'Voltage' && /^VDDQ \(SWB\)/.test(n)) return 'VDDQ (PMIC)';
+    if (s.type === 'Voltage' && /^VPP \(SWC\)/.test(n)) return 'VPP (PMIC)';
     if (s.type === 'Load' && n === 'Memory') return 'Memory load';
   }
   if (h.kind === 'Network') {
@@ -454,8 +461,11 @@ export function buildLayout(inv: HardwareInfo[], visible: (h: HardwareInfo, s: S
     const groups: Group[] = [];
     if (ram) groups.push({ name: 'System memory', tone: 'load', rows: vis(ram).map((s) => rowOf(ram, s)) });
     for (const d of dimms) {
+      // LHM 0.9.6 names DIMMs "G Skill Intl - F5-... (#1)"; 0.9.7 only the part number, slot in the id
       const m = d.name.match(/^(.*?)\s*\(#(\d+)\)$/);
-      const name = m ? `DIMM #${m[2]} · ${m[1].replace(/ Intl| Technology| Inc\.?/g, '')}` : d.name;
+      const slot = m?.[2] ?? d.id.match(/\/dimm\/(\d+)$/)?.[1];
+      const part = (m ? m[1] : d.name).replace(/ Intl| Technology| Inc\.?/g, '');
+      const name = slot ? `DIMM #${slot} · ${part}` : part;
       const rows = vis(d).map((s) => rowOf(d, s));
       if (rows.length) groups.push({ name, tone: 'volt', rows });
     }

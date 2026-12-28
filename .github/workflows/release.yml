@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - uses: actions/setup-dotnet@v6
-        with: { dotnet-version: 9.0.x }
+        with: { dotnet-version: 10.0.x }
       - uses: dtolnay/rust-toolchain@stable
       - name: Build signed installer
         shell: pwsh

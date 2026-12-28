@@ -33,3 +33,16 @@ test('placeRow adds, moves and clamps', () => {
   assert.deepEqual(placeRow(['a', 'b', 'c'], 'c', 0), ['c', 'a', 'b']);
   assert.deepEqual(placeRow([], 'x', 5), ['x']);
 });
+
+test('new hardware takes the slot of the part it replaced', () => {
+  // saved on an AMD rig, then the CPU and GPU were swapped for Intel + NVIDIA
+  const saved = [['/mm/system', '/amdcpu/0'], ['/gpu-amd/0', 'memory'], ['/motherboard', 'storage']];
+  const fallback = [['/intelcpu/0', '/mm/system'], ['/gpu-nvidia/0', 'memory'], ['/motherboard', 'storage']];
+  const existing = fallback.flat();
+  assert.deepEqual(applySaved(saved, existing, fallback, 3),
+    [['/mm/system', '/intelcpu/0'], ['/gpu-nvidia/0', 'memory'], ['/motherboard', 'storage']]);
+  // a second GPU added later still goes where the default layout puts it
+  const two = applySaved(saved, [...existing, '/gpu-intel/0'], [...fallback.slice(0, 2), [...fallback[2], '/gpu-intel/0']], 3);
+  assert.deepEqual(two[1], ['/gpu-nvidia/0', 'memory']);
+  assert.deepEqual(two[2], ['/motherboard', 'storage', '/gpu-intel/0']);
+});

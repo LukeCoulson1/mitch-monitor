@@ -1,6 +1,6 @@
 # Builds the Mitch Monitor installer on Windows.
 #   pwsh -File scripts/build.ps1
-# Needs: .NET 9 SDK, Rust (MSVC), Node 20+. Downloads PresentMon + PawnIO (pinned, hash-checked).
+# Needs: .NET 10 SDK, Rust (MSVC), Node 20+. Downloads PresentMon + PawnIO (pinned, hash-checked).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $res = Join-Path $root 'app/src-tauri/resources'

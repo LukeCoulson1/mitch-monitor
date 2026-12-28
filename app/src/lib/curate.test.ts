@@ -82,3 +82,31 @@ test('Intel: the CPU reports its own Vcore, so the board one is not borrowed', (
   assert.ok(ids.includes(own.id));
   assert.ok(!ids.some((id) => !id.startsWith(cpuHw.id)), 'no rows from other hardware');
 });
+
+test('RTX 50 on LHM 0.9.7: the hot spot drives the GPU ring; per-zone and per-chip temps stay off the Overview', () => {
+  const L = buildLayout(intel, defaultVisible);
+  const gpuHw = intel.find((h) => h.kind === 'GpuNvidia')!;
+  const hot = gpuHw.sensors.find((s) => s.type === 'Temperature' && s.name === 'GPU Hot Spot')!;
+  assert.equal(L.key.gpuHot, hot.id);
+  const gpu = Object.values(L.panels).find((p) => p.title.includes('5090'))!;
+  assert.equal(gpu.ring?.temp, hot.id);
+  const labels = gpu.groups.flatMap((g) => g.rows.map((r) => r.label));
+  assert.ok(labels.includes('Hot spot'));
+  assert.ok(!labels.some((l) => /#\d+/.test(l)), `no numbered zones: ${labels.join(', ')}`);
+  const mem = Object.values(L.panels).find((p) => p.id === 'memory')!;
+  const memLabels = mem.groups.flatMap((g) => g.rows.map((r) => r.label));
+  assert.ok(memLabels.includes('VDD (PMIC)') && memLabels.includes('VDDQ (PMIC)'), memLabels.join(', '));
+});
+
+test('DIMM groups are named by slot on LHM 0.9.7, and only the main PMIC rails show', () => {
+  const dimm: HardwareInfo = { id: '/memory/dimm/3', kind: 'Memory', name: 'F5-6400J3239G32G', parent: null, sensors: [
+    { id: '/memory/dimm/3/voltage/0', name: 'VDD (SWA) Voltage', type: 'Voltage', unit: 'V', index: 0 },
+    { id: '/memory/dimm/3/voltage/1', name: 'VIN Voltage', type: 'Voltage', unit: 'V', index: 1 },
+    { id: '/memory/dimm/3/voltage/2', name: '1.8V VOut Voltage', type: 'Voltage', unit: 'V', index: 2 },
+    { id: '/memory/dimm/3/voltage/3', name: 'VPP (SWC) Voltage', type: 'Voltage', unit: 'V', index: 3 },
+  ] };
+  const L = buildLayout([dimm], defaultVisible);
+  const g = L.panels['memory'].groups[0];
+  assert.equal(g.name, 'DIMM #3 · F5-6400J3239G32G');
+  assert.deepEqual(g.rows.map((r) => r.label), ['VDD (PMIC)', 'VPP (PMIC)']);
+});

@@ -1,3 +1,9 @@
+**New in 0.1.5**
+- **GPU hot spot on RTX 50 cards.** NVIDIA hides the hot spot reading on RTX 50 cards. Mitch Monitor now reads it again. It shows in the GPU card and drives the GPU ring. The six per-zone hot spots and the per-chip memory temperatures are on the All sensors page.
+- **DDR5 voltages.** Each memory stick now shows its VDD, VDDQ and VPP voltages.
+- **"All sensors" works with RTX 50 cards.** Two GPU sensors shared an ID, which stopped that page from opening. The tab would highlight but the page underneath stayed the same.
+- **Swapped hardware keeps your layout.** A new CPU or GPU now takes the place of the old one on the Overview, instead of going to the bottom of a column.
+
 **New in 0.1.4**
 - **Vcore now shows on Ryzen 7000/9000.** These CPUs don't report their own core voltage to the sensor library, so the CPU card was missing Vcore. It now shows the motherboard's Vcore reading at the top of the CPU card's Voltages (and in the Voltages view), and session recaps track its min/max.
 

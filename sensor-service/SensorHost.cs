@@ -107,6 +107,8 @@ public sealed class SensorHost : IDisposable
         {
             Log.Info($"Mitch Monitor sensor service {Version} starting (PawnIO installed: {PawnIoInstalled()})");
             DiskGuard.Configure();
+            // LHM 0.9.7 defaults to its new HAWK driver; we install and use PawnIO.
+            LibreHardwareMonitor.KernelDriver.HardwareDriver.Kind = LibreHardwareMonitor.KernelDriver.HardwareDriverKind.PawnIo;
             _computer.Open();
         }
         catch (Exception e) { Log.Error("Computer.Open failed", e); }
