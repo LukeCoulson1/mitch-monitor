@@ -5,7 +5,7 @@
   import { segments, countedByDefault, PHASE_LABEL, type Phase } from '../gameplay.ts';
   import Chart from './Chart.svelte';
 
-  let { data, onback, onchange }: { data: SessionData; onback: () => void; onchange?: (d: SessionData) => void } = $props();
+  let { data, onback, onchange, oncompare }: { data: SessionData; onback: () => void; onchange?: (d: SessionData) => void; oncompare?: () => void } = $props();
 
   // ---------- gameplay vs menus ----------
   const gp = $derived(data.gameplay);
@@ -89,7 +89,10 @@
       <h1>{s.game} · {longDuration(s.end - s.start)}</h1>
       <p class="verdict">{s.verdict}</p>
     </div>
-    <button class="btn" onclick={onback}>All sessions</button>
+    <span class="topbtns">
+      {#if oncompare}<button class="btn" onclick={oncompare}>Compare with…</button>{/if}
+      <button class="btn" onclick={onback}>All sessions</button>
+    </span>
   </div>
 
   <section class="glass kpis">
@@ -193,4 +196,5 @@
   .legend i { width: 12px; height: 8px; border-radius: 3px; display: inline-block; }
   .legend .hatch { background: repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.4); }
   .vl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbtns { display: flex; gap: 8px; flex-shrink: 0; }
 </style>

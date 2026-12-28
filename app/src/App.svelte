@@ -15,6 +15,7 @@
   import StatusBanner from './lib/components/StatusBanner.svelte';
   import UpdateBanner from './lib/components/UpdateBanner.svelte';
   import { updates } from './lib/updates.svelte.ts';
+  import { captureErrors, logError } from './lib/errlog.ts';
 
   const isWidget = new URLSearchParams(location.search).get('view') === 'widget';
   const pages: Page[] = ['overview', 'sensors', 'sessions', 'settings'];
@@ -30,6 +31,7 @@
   });
 
   onMount(() => {
+    captureErrors();
     void connect(() => {
       if (isWidget) return;
       // (re)apply settings whenever the service (re)connects
@@ -67,7 +69,7 @@
         <StatusBanner />
         <!-- a page that throws while drawing shows a note instead of freezing the app; the rail keeps working -->
         {#key page}
-          <svelte:boundary onerror={(e) => console.error('page failed', page, e)}>
+          <svelte:boundary onerror={(e) => logError('page ' + page, e)}>
             {#if page === 'overview'}<Overview />
             {:else if page === 'sensors'}<Sensors />
             {:else if page === 'sessions'}<Sessions />
@@ -75,7 +77,7 @@
             {#snippet failed(_error, reset)}
               <div class="glass pagefail">
                 <b>This page hit a problem and couldn't be shown.</b>
-                <span>The other pages still work. Please tell Luke which page it was.</span>
+                <span>The other pages still work. Settings → Diagnostics → Save report makes a file you can send to Luke.</span>
                 <button class="btn" onclick={reset}>Try again</button>
               </div>
             {/snippet}

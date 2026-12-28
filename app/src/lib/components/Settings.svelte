@@ -4,6 +4,7 @@
   import { monitor } from '../store.svelte.ts';
   import { send, inTauri, invokeSafe } from '../source.ts';
   import { updates } from '../updates.svelte.ts';
+  import { buildDiagnostics, diagnosticsFileName } from '../diagnostics.ts';
 
   let autostart = $state<boolean | null>(null);
   onMount(async () => {
@@ -47,6 +48,25 @@
   let allowText = $state(settings.v.gameAllow.join(', '));
   let denyText = $state(settings.v.gameDeny.join(', '));
   const parseList = (s: string) => s.split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+
+  // ---------- diagnostics ----------
+  let diagMsg = $state('');
+  let diagBusy = $state(false);
+  async function saveReport() {
+    diagBusy = true;
+    try {
+      const path = await invokeSafe<string>('save_diagnostics', { name: diagnosticsFileName(), text: await buildDiagnostics() });
+      diagMsg = path ? `Saved to ${path}` : 'Could not save the report.';
+    } finally { diagBusy = false; }
+  }
+  async function copyReport() {
+    diagBusy = true;
+    try {
+      await navigator.clipboard.writeText(await buildDiagnostics());
+      diagMsg = 'Copied. It is long, so paste it into a file or a message that takes attachments.';
+    } catch { diagMsg = 'Could not copy to the clipboard.'; }
+    finally { diagBusy = false; }
+  }
 </script>
 
 <div class="page">
@@ -135,6 +155,16 @@
       <div class="row"><span>Devices · sensors</span><span class="num">{monitor.inventory.length} · {monitor.inventory.reduce((n, h) => n + h.sensors.length, 0)}</span></div>
       {#if inTauri}<button class="btn" onclick={() => invokeSafe('open_data_folder')}>Open logs and data folder</button>{/if}
     </section>
+
+    <section class="glass card">
+      <h2>Diagnostics</h2>
+      <p class="hint">If something looks wrong, save a report and send it to Luke. It lists your hardware and sensor readings, app settings, recent errors and the sensor service log. No files, accounts or browsing are included.</p>
+      <div class="btns">
+        {#if inTauri}<button class="btn primary" disabled={diagBusy} onclick={saveReport}>Save report to Desktop</button>{/if}
+        <button class="btn" disabled={diagBusy} onclick={copyReport}>Copy report</button>
+      </div>
+      {#if diagMsg}<p class="hint diag">{diagMsg}</p>{/if}
+    </section>
   </div>
 </div>
 
@@ -150,5 +180,7 @@
   input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
   .chip { border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: var(--dim); border-radius: 999px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
+  .diag { color: var(--dim); word-break: break-all; }
   .chip.on { background: rgba(10, 132, 255, 0.25); border-color: rgba(10, 132, 255, 0.6); color: #fff; }
 </style>
