@@ -346,15 +346,19 @@ async function saveSession(d: SessionData) {
 
 export async function listSessions(): Promise<SessionSummary[]> {
   let out: SessionSummary[];
-  if (inTauri) out = ((await invokeSafe<string[]>('list_sessions')) ?? []).map((s) => JSON.parse(s));
-  else out = Object.values(JSON.parse(localStorage.getItem(LS) ?? '{}') as Record<string, SessionData>).map((d) => d.summary);
-  return out.sort((a, b) => b.start - a.start);
+  if (inTauri) {
+    // one damaged file (e.g. from a crash mid-save) shouldn't hide every session
+    out = ((await invokeSafe<string[]>('list_sessions')) ?? []).flatMap((s) => {
+      try { return [JSON.parse(s) as SessionSummary]; } catch { return []; }
+    });
+  } else out = Object.values(JSON.parse(localStorage.getItem(LS) ?? '{}') as Record<string, SessionData>).map((d) => d.summary);
+  return out.filter((s) => s && typeof s.id === 'string' && Number.isFinite(s.start)).sort((a, b) => b.start - a.start);
 }
 
 export async function loadSession(id: string): Promise<SessionData | null> {
   if (inTauri) {
     const s = await invokeSafe<string>('load_session', { id });
-    return s ? JSON.parse(s) : null;
+    try { return s ? JSON.parse(s) : null; } catch { return null; }
   }
   return (JSON.parse(localStorage.getItem(LS) ?? '{}') as Record<string, SessionData>)[id] ?? null;
 }

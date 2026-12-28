@@ -1,3 +1,8 @@
+**New in 0.1.6**
+- **Compare sessions.** On Game sessions, click **Compare sessions** and pick two, or open a recap and click **Compare with…**. You get FPS, 1% and 0.1% lows, stutters per hour, temperatures, power and FPS per watt side by side, with the change in green or red. It works across hardware, so you can see how the same game ran on your old setup. Each session now also shows which CPU and GPU it was recorded on.
+- **Diagnostics report.** If something looks wrong, go to Settings → Diagnostics → **Save report to Desktop** and send the file to Luke. It includes your hardware and sensor readings, settings, recent errors and the sensor service log.
+- **Sessions are saved safely.** A crash or power cut while a session is being saved no longer leaves a broken file, and one damaged file can no longer hide your other sessions.
+
 **New in 0.1.5**
 - **The side tabs work again with RTX 50 cards.** Two of the card's sensors shared an ID, which stopped the All sensors page from opening and could stop the side tabs from switching. If a page ever fails to show again, you'll see a note on that page and the other tabs keep working.
 - **Swapped hardware keeps your layout.** A new CPU or GPU now takes the place of the old one on the Overview, instead of going to the bottom of a column.

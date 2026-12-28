@@ -52,8 +52,15 @@ fn check_id(id: &str) -> Result<(), String> {
 fn save_session(app: AppHandle, id: String, summary: String, data: String) -> Result<(), String> {
     check_id(&id)?;
     let d = sessions_dir(&app)?;
-    std::fs::write(d.join(format!("{id}.json")), data).map_err(|e| e.to_string())?;
-    std::fs::write(d.join(format!("{id}.summary")), summary).map_err(|e| e.to_string())
+    write_atomic(&d.join(format!("{id}.json")), &data)?;
+    write_atomic(&d.join(format!("{id}.summary")), &summary)
+}
+
+/// Write to a temp file, then rename over the target: a crash mid-save leaves the old file, not half a file.
+fn write_atomic(path: &std::path::Path, text: &str) -> Result<(), String> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -99,6 +106,29 @@ fn open_data_folder(app: AppHandle) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Last `lines` lines of the sensor service's log (in ProgramData), for the diagnostics report.
+#[tauri::command]
+fn service_log_tail(lines: usize) -> String {
+    let Ok(pd) = std::env::var("ProgramData") else { return String::new() };
+    let text = std::fs::read_to_string(PathBuf::from(pd).join("MitchMonitor").join("service.log")).unwrap_or_default();
+    let all: Vec<&str> = text.lines().collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
+}
+
+/// Save a diagnostics report to the Desktop (or the data folder) and show it in Explorer. Returns the path.
+#[tauri::command]
+fn save_diagnostics(app: AppHandle, name: String, text: String) -> Result<String, String> {
+    if name.contains(['/', '\\', ':']) || !name.ends_with(".txt") {
+        return Err("bad file name".into());
+    }
+    let dir = app.path().desktop_dir().or_else(|_| app.path().app_data_dir()).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(name);
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    Ok(path.display().to_string())
 }
 
 // ---------- settings pushed from the UI ----------
@@ -286,6 +316,8 @@ pub fn run() {
             load_session,
             delete_session,
             open_data_folder,
+            service_log_tail,
+            save_diagnostics,
             set_game_rules,
             set_close_to_tray,
             set_widget
