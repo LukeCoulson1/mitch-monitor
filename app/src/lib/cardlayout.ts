@@ -12,17 +12,37 @@ export function pack(ids: string[], n: number, height: (id: string) => number, g
   return cols.map((c) => c.ids);
 }
 
+/** What a card is, for swaps: any CPU replaces any CPU, any GPU any GPU (e.g. "/amdcpu/0" -> "/intelcpu/0"). */
+function slotKind(id: string): string | undefined {
+  if (/cpu/i.test(id)) return 'cpu';
+  if (/gpu/i.test(id)) return 'gpu';
+  return undefined;
+}
+
 /**
  * Apply a saved arrangement to the cards that exist now. Cards that disappeared (hardware
- * removed) are dropped; new cards (hardware added) go where the default layout would put them,
- * or to the shortest column.
+ * removed) are dropped. New cards (hardware added) take the place of a vanished card of the same
+ * kind (a new GPU goes where the old GPU was), otherwise go where the default layout would put
+ * them, or to the shortest column.
  */
 export function applySaved(saved: string[][] | undefined, existing: string[], fallback: string[][], n: number): string[][] {
   const fb = Array.from({ length: n }, (_, i) => [...(fallback[i] ?? [])]);
   if (!saved || !saved.length) return fb;
   const have = new Set(existing);
-  const cols = Array.from({ length: n }, (_, i) => (saved[i] ?? []).filter((id) => have.has(id)));
-  const placed = new Set(cols.flat());
+  const savedIds = new Set(saved.flat());
+  // keep the vanished cards as placeholders for now, so a replacement can take their slot
+  const cols = Array.from({ length: n }, (_, i) => [...(saved[i] ?? [])]);
+  const placed = new Set(cols.flat().filter((id) => have.has(id)));
+  for (const id of existing) {
+    if (placed.has(id) || savedIds.has(id)) continue;
+    const kind = slotKind(id);
+    if (!kind) continue;
+    for (const c of cols) {
+      const k = c.findIndex((x) => !have.has(x) && slotKind(x) === kind);
+      if (k >= 0) { c[k] = id; placed.add(id); break; }
+    }
+  }
+  for (let i = 0; i < n; i++) cols[i] = cols[i].filter((id) => have.has(id));
   for (const id of existing) {
     if (placed.has(id)) continue;
     const want = fb.findIndex((c) => c.includes(id));

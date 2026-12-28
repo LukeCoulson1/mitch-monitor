@@ -82,3 +82,16 @@ test('Intel: the CPU reports its own Vcore, so the board one is not borrowed', (
   assert.ok(ids.includes(own.id));
   assert.ok(!ids.some((id) => !id.startsWith(cpuHw.id)), 'no rows from other hardware');
 });
+
+test('DIMM groups are named by slot on LHM 0.9.7, and only the main PMIC rails show', () => {
+  const dimm: HardwareInfo = { id: '/memory/dimm/3', kind: 'Memory', name: 'F5-6400J3239G32G', parent: null, sensors: [
+    { id: '/memory/dimm/3/voltage/0', name: 'VDD (SWA) Voltage', type: 'Voltage', unit: 'V', index: 0 },
+    { id: '/memory/dimm/3/voltage/1', name: 'VIN Voltage', type: 'Voltage', unit: 'V', index: 1 },
+    { id: '/memory/dimm/3/voltage/2', name: '1.8V VOut Voltage', type: 'Voltage', unit: 'V', index: 2 },
+    { id: '/memory/dimm/3/voltage/3', name: 'VPP (SWC) Voltage', type: 'Voltage', unit: 'V', index: 3 },
+  ] };
+  const L = buildLayout([dimm], defaultVisible);
+  const g = L.panels['memory'].groups[0];
+  assert.equal(g.name, 'DIMM #3 · F5-6400J3239G32G');
+  assert.deepEqual(g.rows.map((r) => r.label), ['VDD (PMIC)', 'VPP (PMIC)']);
+});

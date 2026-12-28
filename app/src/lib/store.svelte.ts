@@ -1,4 +1,5 @@
 import { buildLayout, defaultVisible, isBogus, type Layout } from './curate.ts';
+import { uniqueIds } from './inventory.ts';
 import type { FrameHist } from './gameplay.ts';
 import type { GameStatus, HardwareInfo, SensorInfo, ServiceMessage, Stat } from './types.ts';
 import { settings } from './settings.svelte.ts';
@@ -75,7 +76,7 @@ class MonitorStore {
   }
 
   setInventory(hw: HardwareInfo[]) {
-    this.inventory = hw;
+    this.inventory = uniqueIds(hw);
     this.relayout();
   }
 
@@ -144,3 +145,4 @@ class MonitorStore {
 }
 
 export const monitor = new MonitorStore();
+
