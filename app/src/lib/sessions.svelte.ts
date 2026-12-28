@@ -5,6 +5,7 @@ import { invokeSafe, inTauri } from './source.ts';
 import { limitsFor } from './curate.ts';
 import { notify } from './alerts.ts';
 import type { KeySensors } from './curate.ts';
+import { bundle, exportFileName, parseSessionFile } from './sessionfile.ts';
 import { blockRanges, countedByDefault, classify, fpsStats, majority, mergeHist, tickDurations, type FrameHist, type FpsStats, type Phase, type TickSignal } from './gameplay.ts';
 
 export const SERIES = ['fps', 'frametime', 'latency', 'cpuTemp', 'gpuHot', 'gpuTemp', 'gpuMem', 'cpuPower', 'gpuPower', 'cpuClock', 'gpuClock', 'cpuLoad', 'gpuLoad', 'cpuVcore', 'ping'] as const;
@@ -334,14 +335,56 @@ export function prettyGame(name: string): string {
 
 const LS = 'mitch-monitor.sessions.v1';
 
-async function saveSession(d: SessionData) {
+/** Returns false if it couldn't be saved (the error is logged). */
+async function saveSession(d: SessionData): Promise<boolean> {
   if (inTauri) {
-    await invokeSafe('save_session', { id: d.summary.id, summary: JSON.stringify(d.summary), data: JSON.stringify(d) });
-    return;
+    return (await invokeSafe('save_session', { id: d.summary.id, summary: JSON.stringify(d.summary), data: JSON.stringify(d) })) !== null;
   }
-  const all = JSON.parse(localStorage.getItem(LS) ?? '{}');
-  all[d.summary.id] = d;
-  localStorage.setItem(LS, JSON.stringify(all));
+  try {
+    const all = JSON.parse(localStorage.getItem(LS) ?? '{}');
+    all[d.summary.id] = d;
+    localStorage.setItem(LS, JSON.stringify(all));
+    return true;
+  } catch (e) { console.error('save session', e); return false; }
+}
+
+/** Save sessions to a file Mitch picks. Returns where it went, or null if he cancelled. */
+export async function exportSessions(sums: SessionSummary[]): Promise<string | null> {
+  const name = exportFileName(sums);
+  if (inTauri) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<string | null>('export_sessions', { ids: sums.map((s) => s.id), fileName: name });
+  }
+  const all = JSON.parse(localStorage.getItem(LS) ?? '{}') as Record<string, SessionData>;
+  const ds = sums.map((s) => all[s.id]).filter(Boolean);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bundle(ds)], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  return name;
+}
+
+/** Add the sessions in these files. Sessions already in the app are left alone. */
+export async function importSessions(files: File[]): Promise<{ added: number; already: number; problems: string[] }> {
+  const have = new Set((await listSessions()).map((s) => s.id));
+  let added = 0, already = 0;
+  const problems: string[] = [];
+  for (const f of files) {
+    try {
+      const { sessions, bad } = parseSessionFile(await f.text());
+      if (bad) problems.push(`${f.name}: ${bad} session${bad === 1 ? '' : 's'} couldn't be read.`);
+      for (const d of sessions) {
+        if (have.has(d.summary.id)) { already++; continue; }
+        if (!(await saveSession(d))) { problems.push(`${f.name}: couldn't save ${d.summary.game} (${new Date(d.summary.start).toLocaleDateString()}).`); continue; }
+        have.add(d.summary.id);
+        added++;
+      }
+    } catch (e) {
+      problems.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { added, already, problems };
 }
 
 export async function listSessions(): Promise<SessionSummary[]> {

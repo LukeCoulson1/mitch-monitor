@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { listSessions, loadSession, deleteSession, demoSession, recorder, prettyGame, type SessionData, type SessionSummary } from '../sessions.svelte.ts';
+  import { listSessions, loadSession, deleteSession, demoSession, recorder, prettyGame, exportSessions, importSessions, type SessionData, type SessionSummary } from '../sessions.svelte.ts';
+  import { EXT } from '../sessionfile.ts';
   import { monitor } from '../store.svelte.ts';
   import { longDuration, duration } from '../format.ts';
   import Recap from './Recap.svelte';
@@ -22,31 +23,71 @@
   });
 
   async function show(id: string) {
+    fileMsg = '';
     open = id === 'demo' ? demoSession() : await loadSession(id);
   }
 
-  // ---------- compare two sessions ----------
-  let picking = $state(false);
+  // ---------- picking sessions: two to compare, or any number to save to a file ----------
+  let mode = $state<'compare' | 'save' | null>(null);
+  const picking = $derived(mode !== null);
   let picked = $state<string[]>([]);
   let compare = $state<[SessionData, SessionData] | null>(null);
   let pickMsg = $state('');
-  const pickedGame = $derived(items.find((s) => s.id === picked[0])?.game);
-  function startPicking(first?: string) {
-    picking = true;
+  const pickedGame = $derived(mode === 'compare' ? items.find((s) => s.id === picked[0])?.game : undefined);
+  function startPicking(m: 'compare' | 'save', first?: string) {
+    mode = m;
     picked = first ? [first] : [];
+    pickMsg = '';
+    fileMsg = '';
     open = null;
   }
+  function stopPicking() {
+    mode = null;
+    picked = [];
+    pickMsg = '';
+  }
   function togglePick(id: string) {
-    picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id].slice(-2);
+    picked = picked.includes(id) ? picked.filter((x) => x !== id) : mode === 'compare' ? [...picked, id].slice(-2) : [...picked, id];
+  }
+
+  // ---------- session files ----------
+  let fileMsg = $state('');
+  let fileBusy = $state(false);
+  let fileInput = $state<HTMLInputElement>();
+  async function saveToFile(ids: string[]) {
+    const sums = items.filter((s) => ids.includes(s.id));
+    if (!sums.length) return;
+    fileBusy = true;
+    try {
+      const where = await exportSessions(sums);
+      if (where) {
+        fileMsg = `Saved ${sums.length === 1 ? 'the session' : `${sums.length} sessions`} to ${where}. Keep it on a USB stick or cloud drive and use Import to bring it back.`;
+        stopPicking();
+      }
+    } catch (e) {
+      fileMsg = `Couldn't save: ${e instanceof Error ? e.message : String(e)}`;
+    } finally { fileBusy = false; }
+  }
+  async function importFiles(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (!files.length) return;
+    fileBusy = true;
+    try {
+      const r = await importSessions(files);
+      const parts = [r.added ? `Added ${r.added} session${r.added === 1 ? '' : 's'}.` : 'No new sessions added.'];
+      if (r.already) parts.push(`${r.already} ${r.already === 1 ? 'was' : 'were'} already here.`);
+      fileMsg = [...parts, ...r.problems].join(' ');
+      await refresh();
+    } finally { fileBusy = false; }
   }
   async function runCompare() {
     const ds = await Promise.all(picked.map((id) => loadSession(id)));
     if (ds.some((d) => !d)) { pickMsg = "One of those sessions couldn't be opened."; return; }
     const [x, y] = (ds as SessionData[]).sort((p, q) => p.summary.start - q.summary.start);
     compare = [x, y];
-    picking = false;
-    picked = [];
-    pickMsg = '';
+    stopPicking();
   }
   const rig = (s: SessionSummary) => [s.cpuName, s.gpuName].filter(Boolean).join(' · ');
   async function remove(id: string) {
@@ -61,8 +102,9 @@
 {#if compare}
   <Compare a={compare[0]} b={compare[1]} onback={() => (compare = null)} />
 {:else if open}
-  <Recap data={open} onback={() => (open = null)} onchange={(d) => { open = d; void refresh(); }}
-    oncompare={open.summary.id === 'demo' || items.length < 2 ? undefined : () => startPicking(open!.summary.id)} />
+  <Recap data={open} onback={() => { open = null; fileMsg = ''; }} onchange={(d) => { open = d; void refresh(); }}
+    oncompare={open.summary.id === 'demo' || items.length < 2 ? undefined : () => startPicking('compare', open!.summary.id)}
+    onsave={open.summary.id === 'demo' ? undefined : () => saveToFile([open!.summary.id])} notice={fileMsg} />
 {:else}
   <div class="page">
     <div>
@@ -70,20 +112,35 @@
       <span class="dim">Mitch Monitor records every fullscreen game automatically and keeps a recap when you close it (sessions shorter than a minute are skipped).</span>
     </div>
 
-    {#if items.length >= 2}
-      <div class="glass pickbar" class:on={picking}>
-        {#if picking}
+    {#if picking}
+      <div class="glass pickbar on">
+        {#if mode === 'compare'}
           <span>{picked.length === 0 ? 'Pick two sessions to compare.' : picked.length === 1 ? `Now pick a second session${pickedGame ? `, e.g. ${pickedGame} on your other setup` : ''}.` : 'Ready to compare.'} {pickMsg}</span>
           <span class="pbtns">
             <button class="btn primary" disabled={picked.length !== 2} onclick={runCompare}>Compare</button>
-            <button class="btn" onclick={() => { picking = false; picked = []; pickMsg = ''; }}>Cancel</button>
+            <button class="btn" onclick={stopPicking}>Cancel</button>
           </span>
         {:else}
-          <span class="dim">Compare two sessions side by side, e.g. the same game before and after a hardware change.</span>
-          <button class="btn" onclick={() => startPicking()}>Compare sessions</button>
+          <span>{picked.length ? `${picked.length} selected.` : 'Pick the sessions to save.'}</span>
+          <span class="pbtns">
+            <button class="btn" onclick={() => (picked = picked.length === items.length ? [] : items.map((s) => s.id))}>{picked.length === items.length ? 'Select none' : 'Select all'}</button>
+            <button class="btn primary" disabled={!picked.length || fileBusy} onclick={() => saveToFile(picked)}>Save to file…</button>
+            <button class="btn" onclick={stopPicking}>Cancel</button>
+          </span>
         {/if}
       </div>
+    {:else}
+      <div class="glass pickbar">
+        <span class="dim">Compare sessions side by side, or save them to a file so they survive a reinstall or a reformat.</span>
+        <span class="pbtns">
+          {#if items.length >= 2}<button class="btn" onclick={() => startPicking('compare')}>Compare sessions</button>{/if}
+          {#if items.length}<button class="btn" onclick={() => startPicking('save')}>Save sessions…</button>{/if}
+          <button class="btn" disabled={fileBusy} onclick={() => fileInput?.click()}>Import…</button>
+        </span>
+      </div>
     {/if}
+    <input bind:this={fileInput} type="file" accept=".{EXT},.json" multiple hidden onchange={importFiles} />
+    {#if fileMsg}<div class="glass filemsg">{fileMsg}</div>{/if}
 
     {#if recorder.current}
       <div class="glass now">
@@ -136,7 +193,8 @@
   .rigline { font-size: 12px; color: var(--faint); }
   .pickbar { border-radius: 14px; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
   .pickbar.on { border: 1px solid rgba(10, 132, 255, 0.5); }
-  .pbtns { display: flex; gap: 8px; }
+  .pbtns { display: flex; gap: 8px; flex-shrink: 0; }
+  .filemsg { border-radius: 14px; padding: 10px 16px; font-size: 13px; color: var(--dim); word-break: break-word; }
   .item.picked { outline: 2px solid var(--blue); }
   .item.same { outline: 1px dashed rgba(10, 132, 255, 0.55); }
   .box { display: inline-flex; width: 18px; height: 18px; margin-right: 8px; border-radius: 5px; border: 1.5px solid rgba(255, 255, 255, 0.35); align-items: center; justify-content: center; font-size: 12px; vertical-align: -2px; }

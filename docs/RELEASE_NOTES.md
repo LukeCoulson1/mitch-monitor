@@ -1,3 +1,6 @@
+**New in 0.1.7**
+- **Save sessions to a file.** Open a recap and click **Save to file…**, or on Game sessions click **Save sessions…** and pick as many as you like (or **Select all**). Keep the file on a USB stick or a cloud drive. After a reinstall or a reformat, click **Import…** to bring the sessions back, then compare them with your new setup.
+
 **New in 0.1.6**
 - **Compare sessions.** On Game sessions, click **Compare sessions** and pick two, or open a recap and click **Compare with…**. You get FPS, 1% and 0.1% lows, stutters per hour, temperatures, power and FPS per watt side by side, with the change in green or red. It works across hardware, so you can see how the same game ran on your old setup. Each session now also shows which CPU and GPU it was recorded on.
 - **Diagnostics report.** If something looks wrong, go to Settings → Diagnostics → **Save report to Desktop** and send the file to Luke. It includes your hardware and sensor readings, settings, recent errors and the sensor service log.
