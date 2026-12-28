@@ -31,6 +31,29 @@ public static class Protocol
         _ => "",
     };
 
+    /// <summary>
+    /// Sensor id sent to the app, unique across the inventory. LHM 0.9.6 gave two RTX 50 sensors the same
+    /// identifier; repeats get "~2", "~3" so the app's lists and the tick values stay one-to-one.
+    /// Rebuilt with every inventory; ticks use the latest map.
+    /// </summary>
+    static volatile Dictionary<ISensor, string> _ids = new(ReferenceEqualityComparer.Instance);
+
+    static string IdOf(ISensor s) => _ids.TryGetValue(s, out var id) ? id : s.Identifier.ToString();
+
+    static void BuildIds(List<(IHardware Hw, string? Parent)> hardware)
+    {
+        var map = new Dictionary<ISensor, string>(ReferenceEqualityComparer.Instance);
+        var seen = new HashSet<string>();
+        foreach (var (hw, _) in hardware)
+            foreach (var s in hw.Sensors)
+            {
+                var id = s.Identifier.ToString();
+                for (int n = 2; !seen.Add(id); n++) id = $"{s.Identifier}~{n}";
+                map[s] = id;
+            }
+        _ids = map;
+    }
+
     public static string Inventory(List<(IHardware Hw, string? Parent)> hardware, SystemExtras extras, GameCapture game)
     {
         using var ms = new MemoryStream();
@@ -38,6 +61,7 @@ public static class Protocol
         {
             w.WriteStartObject();
             w.WriteString("type", "inventory");
+            BuildIds(hardware);
             w.WriteStartArray("hardware");
             foreach (var (hw, parent) in hardware)
             {
@@ -50,7 +74,7 @@ public static class Protocol
                 foreach (var s in hw.Sensors)
                 {
                     w.WriteStartObject();
-                    w.WriteString("id", s.Identifier.ToString());
+                    w.WriteString("id", IdOf(s));
                     w.WriteString("name", s.Name);
                     w.WriteString("type", s.SensorType.ToString());
                     w.WriteString("unit", Unit(s.SensorType));
@@ -80,7 +104,7 @@ public static class Protocol
             w.WriteStartObject("v");
             foreach (var (hw, _) in hardware)
                 foreach (var s in hw.Sensors)
-                    WriteValue(w, s.Identifier.ToString(), s.Value);
+                    WriteValue(w, IdOf(s), s.Value);
             extras.WriteValues(w);
             game.WriteValues(w);
             w.WriteEndObject();

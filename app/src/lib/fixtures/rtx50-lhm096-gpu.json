@@ -1,0 +1,309 @@
+{
+ "id": "/gpu-nvidia/0",
+ "parent": null,
+ "kind": "GpuNvidia",
+ "name": "NVIDIA GeForce RTX 5090",
+ "sensors": [
+  {
+   "id": "/gpu-nvidia/0/temperature/0",
+   "name": "GPU Core",
+   "type": "Temperature",
+   "unit": "\u00b0C",
+   "index": 0
+  },
+  {
+   "id": "/gpu-nvidia/0/clock/0",
+   "name": "GPU Core",
+   "type": "Clock",
+   "unit": "MHz",
+   "index": 0
+  },
+  {
+   "id": "/gpu-nvidia/0/clock/4",
+   "name": "GPU Memory",
+   "type": "Clock",
+   "unit": "MHz",
+   "index": 4
+  },
+  {
+   "id": "/gpu-nvidia/0/fan/1",
+   "name": "GPU Fan 1",
+   "type": "Fan",
+   "unit": "RPM",
+   "index": 1
+  },
+  {
+   "id": "/gpu-nvidia/0/fan/2",
+   "name": "GPU Fan 2",
+   "type": "Fan",
+   "unit": "RPM",
+   "index": 2
+  },
+  {
+   "id": "/gpu-nvidia/0/fan/3",
+   "name": "GPU Fan 3",
+   "type": "Fan",
+   "unit": "RPM",
+   "index": 3
+  },
+  {
+   "id": "/gpu-nvidia/0/control/1",
+   "name": "GPU Fan 1",
+   "type": "Control",
+   "unit": "%",
+   "index": 1
+  },
+  {
+   "id": "/gpu-nvidia/0/control/2",
+   "name": "GPU Fan 2",
+   "type": "Control",
+   "unit": "%",
+   "index": 2
+  },
+  {
+   "id": "/gpu-nvidia/0/control/3",
+   "name": "GPU Fan 3",
+   "type": "Control",
+   "unit": "%",
+   "index": 3
+  },
+  {
+   "id": "/gpu-nvidia/0/load/0",
+   "name": "GPU Core",
+   "type": "Load",
+   "unit": "%",
+   "index": 0
+  },
+  {
+   "id": "/gpu-nvidia/0/load/1",
+   "name": "GPU Memory Controller",
+   "type": "Load",
+   "unit": "%",
+   "index": 1
+  },
+  {
+   "id": "/gpu-nvidia/0/load/2",
+   "name": "GPU Video Engine",
+   "type": "Load",
+   "unit": "%",
+   "index": 2
+  },
+  {
+   "id": "/gpu-nvidia/0/load/3",
+   "name": "GPU Bus",
+   "type": "Load",
+   "unit": "%",
+   "index": 3
+  },
+  {
+   "id": "/gpu-nvidia/0/load/4",
+   "name": "GPU Power",
+   "type": "Load",
+   "unit": "%",
+   "index": 4
+  },
+  {
+   "id": "/gpu-nvidia/0/load/5",
+   "name": "GPU Board Power",
+   "type": "Load",
+   "unit": "%",
+   "index": 5
+  },
+  {
+   "id": "/gpu-nvidia/0/voltage/0",
+   "name": "GPU Core Voltage",
+   "type": "Voltage",
+   "unit": "V",
+   "index": 0
+  },
+  {
+   "id": "/gpu-nvidia/0/smalldata/3",
+   "name": "D3D Dedicated Memory Used",
+   "type": "SmallData",
+   "unit": "MB",
+   "index": 3
+  },
+  {
+   "id": "/gpu-nvidia/0/smalldata/4",
+   "name": "D3D Shared Memory Used",
+   "type": "SmallData",
+   "unit": "MB",
+   "index": 4
+  },
+  {
+   "id": "/gpu-nvidia/0/load/7",
+   "name": "D3D 3D",
+   "type": "Load",
+   "unit": "%",
+   "index": 7
+  },
+  {
+   "id": "/gpu-nvidia/0/load/19",
+   "name": "D3D Video Decode",
+   "type": "Load",
+   "unit": "%",
+   "index": 19
+  },
+  {
+   "id": "/gpu-nvidia/0/load/20",
+   "name": "D3D Video Decode",
+   "type": "Load",
+   "unit": "%",
+   "index": 20
+  },
+  {
+   "id": "/gpu-nvidia/0/load/8",
+   "name": "D3D Copy",
+   "type": "Load",
+   "unit": "%",
+   "index": 8
+  },
+  {
+   "id": "/gpu-nvidia/0/load/9",
+   "name": "D3D Copy",
+   "type": "Load",
+   "unit": "%",
+   "index": 9
+  },
+  {
+   "id": "/gpu-nvidia/0/load/16",
+   "name": "D3D Security",
+   "type": "Load",
+   "unit": "%",
+   "index": 16
+  },
+  {
+   "id": "/gpu-nvidia/0/load/21",
+   "name": "D3D Video Encode",
+   "type": "Load",
+   "unit": "%",
+   "index": 21
+  },
+  {
+   "id": "/gpu-nvidia/0/load/22",
+   "name": "D3D Video Encode",
+   "type": "Load",
+   "unit": "%",
+   "index": 22
+  },
+  {
+   "id": "/gpu-nvidia/0/load/23",
+   "name": "D3D Video Encode",
+   "type": "Load",
+   "unit": "%",
+   "index": 23
+  },
+  {
+   "id": "/gpu-nvidia/0/load/15",
+   "name": "D3D Optical Flow Accelerator 0",
+   "type": "Load",
+   "unit": "%",
+   "index": 15
+  },
+  {
+   "id": "/gpu-nvidia/0/load/14",
+   "name": "D3D JPEG Decode 3",
+   "type": "Load",
+   "unit": "%",
+   "index": 14
+  },
+  {
+   "id": "/gpu-nvidia/0/load/18",
+   "name": "D3D VR",
+   "type": "Load",
+   "unit": "%",
+   "index": 18
+  },
+  {
+   "id": "/gpu-nvidia/0/load/10",
+   "name": "D3D Copy",
+   "type": "Load",
+   "unit": "%",
+   "index": 10
+  },
+  {
+   "id": "/gpu-nvidia/0/load/11",
+   "name": "D3D Copy",
+   "type": "Load",
+   "unit": "%",
+   "index": 11
+  },
+  {
+   "id": "/gpu-nvidia/0/load/12",
+   "name": "D3D Copy",
+   "type": "Load",
+   "unit": "%",
+   "index": 12
+  },
+  {
+   "id": "/gpu-nvidia/0/load/13",
+   "name": "D3D Copy",
+   "type": "Load",
+   "unit": "%",
+   "index": 13
+  },
+  {
+   "id": "/gpu-nvidia/0/load/17",
+   "name": "D3D Security_1",
+   "type": "Load",
+   "unit": "%",
+   "index": 17
+  },
+  {
+   "id": "/gpu-nvidia/0/temperature/3",
+   "name": "GPU Memory Junction",
+   "type": "Temperature",
+   "unit": "\u00b0C",
+   "index": 3
+  },
+  {
+   "id": "/gpu-nvidia/0/smalldata/2",
+   "name": "GPU Memory Total",
+   "type": "SmallData",
+   "unit": "MB",
+   "index": 2
+  },
+  {
+   "id": "/gpu-nvidia/0/smalldata/0",
+   "name": "GPU Memory Free",
+   "type": "SmallData",
+   "unit": "MB",
+   "index": 0
+  },
+  {
+   "id": "/gpu-nvidia/0/smalldata/1",
+   "name": "GPU Memory Used",
+   "type": "SmallData",
+   "unit": "MB",
+   "index": 1
+  },
+  {
+   "id": "/gpu-nvidia/0/load/3",
+   "name": "GPU Memory",
+   "type": "Load",
+   "unit": "%",
+   "index": 3
+  },
+  {
+   "id": "/gpu-nvidia/0/power/0",
+   "name": "GPU Package",
+   "type": "Power",
+   "unit": "W",
+   "index": 0
+  },
+  {
+   "id": "/gpu-nvidia/0/throughput/0",
+   "name": "GPU PCIe Rx",
+   "type": "Throughput",
+   "unit": "B/s",
+   "index": 0
+  },
+  {
+   "id": "/gpu-nvidia/0/throughput/1",
+   "name": "GPU PCIe Tx",
+   "type": "Throughput",
+   "unit": "B/s",
+   "index": 1
+  }
+ ]
+}

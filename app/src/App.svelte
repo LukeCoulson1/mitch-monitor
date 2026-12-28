@@ -65,10 +65,22 @@
       <main>
         <UpdateBanner />
         <StatusBanner />
-        {#if page === 'overview'}<Overview />
-        {:else if page === 'sensors'}<Sensors />
-        {:else if page === 'sessions'}<Sessions />
-        {:else}<Settings />{/if}
+        <!-- a page that throws while drawing shows a note instead of freezing the app; the rail keeps working -->
+        {#key page}
+          <svelte:boundary onerror={(e) => console.error('page failed', page, e)}>
+            {#if page === 'overview'}<Overview />
+            {:else if page === 'sensors'}<Sensors />
+            {:else if page === 'sessions'}<Sessions />
+            {:else}<Settings />{/if}
+            {#snippet failed(_error, reset)}
+              <div class="glass pagefail">
+                <b>This page hit a problem and couldn't be shown.</b>
+                <span>The other pages still work. Please tell Luke which page it was.</span>
+                <button class="btn" onclick={reset}>Try again</button>
+              </div>
+            {/snippet}
+          </svelte:boundary>
+        {/key}
       </main>
     </div>
   </div>
@@ -78,4 +90,5 @@
   .shell { height: 100%; display: flex; flex-direction: column; }
   .window { flex: 1; min-height: 0; display: flex; overflow: hidden; }
   main { flex: 1; min-width: 0; overflow-y: auto; box-sizing: border-box; padding: 16px 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .pagefail { margin: 24px 0; padding: 18px 20px; border-radius: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 </style>

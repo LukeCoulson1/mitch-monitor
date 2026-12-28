@@ -1,3 +1,7 @@
+**New in 0.1.5**
+- **The side tabs work again with RTX 50 cards.** Two of the card's sensors shared an ID, which stopped the All sensors page from opening and could stop the side tabs from switching. If a page ever fails to show again, you'll see a note on that page and the other tabs keep working.
+- **Swapped hardware keeps your layout.** A new CPU or GPU now takes the place of the old one on the Overview, instead of going to the bottom of a column.
+
 **New in 0.1.4**
 - **Vcore now shows on Ryzen 7000/9000.** These CPUs don't report their own core voltage to the sensor library, so the CPU card was missing Vcore. It now shows the motherboard's Vcore reading at the top of the CPU card's Voltages (and in the Voltages view), and session recaps track its min/max.
 
